@@ -43,7 +43,13 @@ Sur le site en ligne, il suffit aussi de **désactiver JavaScript dans le naviga
 2. **Après la session (`/log`)** : fiche Surfrider complète — ville, spot, nom du waterman, date, heures de début et de fin, **durée `hh:mm` calculée côté serveur**, baigneurs, pratiquants nautiques, bateaux (pêche / loisir / voile), produits utilisés dans la journée, pollution observée, symptômes et notes. Protection CSRF, validation serveur et messages d'erreur accessibles.
 3. **Observatoire & extraction (`/dashboard`, `/export`)** : filtres par spot, période et type de pollution, graphiques SVG générés en PHP avec tableaux accessibles, export **CSV (UTF-8, compatible Excel)** et **JSON** des données filtrées.
 
+4. **Interface bilingue FR / EN** : français par défaut, anglais via les liens « FR | EN » de l'en-tête (`?lang=en`). Le choix est mémorisé dans la session PHP, sans JavaScript ni cookie supplémentaire. Toutes les chaînes passent par `t()` dans `src/i18n.php`. Les exports CSV/JSON restent en français pour garder un format de données stable.
+
 La base est créée et remplie automatiquement au premier lancement (8 spots + relevés d'exemple).
+
+### Interface
+
+Thème clair unique, pensé pour être lu en extérieur sur un téléphone. CSS écrit à la main (`public/assets/style.css`), polices système uniquement, graphiques et flèches de vent/houle dessinés en SVG par PHP. Accessibilité : contrastes AA, focus visible, cibles tactiles de 44 px, erreurs de formulaire reliées à chaque champ, tableaux de données sous chaque graphique, `prefers-reduced-motion` respecté.
 
 ---
 
@@ -86,7 +92,7 @@ Le dossier de données doit être accessible en écriture par PHP. Seul `public/
 
 ```text
 public/            Racine web : routeur (index.php) + CSS
-src/               Configuration, base de données, API météo marine, graphiques SVG, logique métier
+src/               Configuration, base de données, API météo marine, graphiques SVG, traductions (i18n.php), logique métier
 templates/         Pages HTML générées en PHP
 data/              Base SQLite et logs (créés au démarrage, non versionnés)
 Dockerfile         Image PHP 8.3 officielle, sans dépendance supplémentaire

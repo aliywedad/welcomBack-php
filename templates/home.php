@@ -1,154 +1,141 @@
-<section class="hero">
-    <div class="container hero-grid">
-        <div class="hero-copy">
-            <div class="pill-badge">
-                <?= svg_icon('shield-check', 'icon-sm') ?>
-                <span>Surveillance littorale toute l'année • Données citoyennes</span>
-            </div>
-            <h1>Préparez votre session.<br>Protégez l'océan.</h1>
-            <p class="hero-lead">
-                Consultez la houle, le vent et les alertes sanitaires en un coup d'œil avant d'aller à l'eau, puis enregistrez votre session en 30 secondes pour alimenter l'observatoire <strong>Surfrider Foundation</strong>.
-            </p>
-            <div class="hero-actions">
-                <a href="/log" class="btn btn-primary">
-                    <?= svg_icon('plus-circle', 'icon-sm') ?>
-                    <span>Déclarer ma session</span>
-                </a>
-                <a href="/dashboard" class="btn btn-secondary">
-                    <?= svg_icon('bar-chart', 'icon-sm') ?>
-                    <span>Voir l'observatoire &amp; exports</span>
-                </a>
-            </div>
-        </div>
+<?php
+$spotTotal = count($spotCards);
+$flagged = count(array_filter($spotCards, static fn(array $c): bool => $c['status']['level'] !== 'ok'));
+$lastUpdate = $spotCards[0]['forecast']['updated_at'] ?? null;
+$hasEstimate = (bool)array_filter($spotCards, static fn(array $c): bool => ($c['forecast']['source'] ?? '') === 'fallback');
+$pollution = pollution_labels();
+?>
 
-        <aside class="hero-panel glass-card" aria-label="Indicateurs clés de l'observatoire">
-            <div class="panel-header">
-                <span class="status-dot" aria-hidden="true"></span>
-                <span>Synthèse observatoire Surfrider</span>
-            </div>
-            <div class="kpi-grid">
-                <div class="kpi-box">
-                    <span class="kpi-label">Sessions relevées</span>
-                    <strong class="kpi-value mono"><?= e((string)$analytics['total_sessions']) ?></strong>
-                </div>
-                <div class="kpi-box">
-                    <span class="kpi-label">Exposition cumulée</span>
-                    <strong class="kpi-value mono"><?= e(number_format((float)$analytics['total_hours'], 1, ',', ' ')) ?> h</strong>
-                </div>
-                <div class="kpi-box">
-                    <span class="kpi-label">Spots suivis</span>
-                    <strong class="kpi-value mono"><?= e((string)count($spotCards)) ?></strong>
-                </div>
-                <div class="kpi-box">
-                    <span class="kpi-label">Alertes signalées</span>
-                    <strong class="kpi-value mono <?= $analytics['pollution_alerts'] > 0 ? 'text-warn' : 'text-ok' ?>">
-                        <?= e((string)$analytics['pollution_alerts']) ?>
-                    </strong>
-                </div>
-            </div>
-            <p class="panel-footnote">
-                Données issues des fiches waterman (baigneurs, bateaux, produits cosmétiques/chimiques, déchets et symptômes).
-            </p>
-        </aside>
+<section class="lead wrap">
+    <div class="lead-text">
+        <p class="kicker"><?= e(t('home.kicker')) ?></p>
+        <h1><?= e(t('home.title')) ?></h1>
+        <p class="lead-intro">
+            <?php if ($flagged > 0): ?>
+                <strong><?= e(t('home.flagged', ['total' => $spotTotal, 'n' => $flagged])) ?></strong>
+            <?php else: ?>
+                <?= e(t('home.none_flagged', ['total' => $spotTotal])) ?>
+            <?php endif; ?>
+            <?= e(t('home.intro')) ?>
+        </p>
+        <p class="lead-actions">
+            <a href="/log" class="btn btn--primary"><?= e(t('home.cta')) ?></a>
+            <a href="/dashboard" class="link-arrow"><?= e(t('home.see_obs')) ?></a>
+        </p>
     </div>
+
+    <dl class="ledger" aria-label="<?= e(t('home.ledger')) ?>">
+        <div>
+            <dt><?= e(t('stat.reports')) ?></dt>
+            <dd class="num"><?= e((string)$analytics['total_sessions']) ?></dd>
+        </div>
+        <div>
+            <dt><?= e(t('stat.hours')) ?></dt>
+            <dd class="num"><?= e(fmt_num($analytics['total_hours'], 1)) ?></dd>
+        </div>
+        <div>
+            <dt><?= e(t('stat.pollution')) ?></dt>
+            <dd class="num"><?= e((string)$analytics['pollution_alerts']) ?></dd>
+        </div>
+        <div>
+            <dt><?= e(t('stat.symptoms')) ?></dt>
+            <dd class="num"><?= e((string)$analytics['symptom_cases']) ?></dd>
+        </div>
+    </dl>
 </section>
 
-<section class="section" aria-labelledby="spots-heading">
-    <div class="container">
-        <div class="section-head">
-            <div>
-                <h2 id="spots-heading">Conditions des spots &amp; état sanitaire</h2>
-                <p class="section-desc">
-                    Prévisions marines (Open-Meteo Marine avec cache 30 min &amp; repli local) croisées avec les derniers retours terrain des surfeurs.
-                </p>
-            </div>
-            <a href="/log" class="btn btn-outline">
-                <?= svg_icon('plus-circle', 'icon-sm') ?>
-                <span>Ajouter un relevé</span>
-            </a>
-        </div>
+<section class="section wrap" aria-labelledby="spots-titre">
+    <div class="section-head">
+        <h2 id="spots-titre"><?= e(t('home.spots_title')) ?></h2>
+        <?php if ($lastUpdate !== null): ?>
+            <p class="section-note"><?= e(t('home.updated', ['time' => $lastUpdate])) ?></p>
+        <?php endif; ?>
+    </div>
 
-        <div class="spots-grid">
+    <table class="board">
+        <caption class="visually-hidden"><?= e(t('home.board_caption')) ?></caption>
+        <thead>
+            <tr>
+                <th scope="col"><?= e(t('col.spot')) ?></th>
+                <th scope="col"><?= e(t('col.swell')) ?></th>
+                <th scope="col"><?= e(t('col.wind')) ?></th>
+                <th scope="col"><?= e(t('col.water')) ?></th>
+                <th scope="col"><?= e(t('col.reports')) ?></th>
+                <th scope="col"><?= e(t('col.flags')) ?></th>
+            </tr>
+        </thead>
+        <tbody>
             <?php foreach ($spotCards as $card): ?>
                 <?php
                 $sp = $card['spot'];
                 $fc = $card['forecast'];
                 $st = $card['status'];
-                $isLive = ($fc['source'] ?? '') === 'live';
+                $isEstimate = ($fc['source'] ?? '') === 'fallback';
                 ?>
-                <article class="spot-card glass-card">
-                    <div class="spot-card-top">
-                        <div>
-                            <p class="spot-region">
-                                <?= svg_icon('map-pin', 'icon-xs') ?>
-                                <span><?= e($sp['city']) ?> • <?= e($sp['region']) ?></span>
-                            </p>
-                            <h3 class="spot-name"><?= e($sp['name']) ?></h3>
-                        </div>
-                        <span class="status-badge status-<?= e($st['level']) ?>">
-                            <?= svg_icon($st['icon'], 'icon-xs') ?>
-                            <span><?= e($st['label']) ?></span>
-                        </span>
-                    </div>
-
-                    <div class="telemetry-row">
-                        <div class="telemetry-item">
-                            <span class="telemetry-label"><?= svg_icon('waves', 'icon-xs') ?> Houle</span>
-                            <strong class="mono"><?= e((string)$fc['wave_height_m']) ?> m · <?= e((string)$fc['wave_period_s']) ?> s</strong>
-                        </div>
-                        <div class="telemetry-item">
-                            <span class="telemetry-label"><?= svg_icon('wind', 'icon-xs') ?> Vent</span>
-                            <strong class="mono"><?= e((string)$fc['wind_speed_kmh']) ?> km/h <?= e(cardinal_direction((float)$fc['wind_direction_deg'])) ?></strong>
-                        </div>
-                        <div class="telemetry-item">
-                            <span class="telemetry-label"><?= svg_icon('thermometer', 'icon-xs') ?> Eau</span>
-                            <strong class="mono"><?= e((string)$fc['water_temp_c']) ?> °C</strong>
-                        </div>
-                    </div>
-
-                    <p class="spot-meta">
-                        <strong>Fond :</strong> <?= e($sp['seabed_type']) ?> ·
-                        <strong>Relevés :</strong> <span class="mono"><?= e((string)$card['session_count']) ?></span>
-                    </p>
-                    <p class="telemetry-source">
-                        <span class="source-tag source-<?= e($fc['source']) ?>"><?= $isLive ? 'DIRECT' : 'CACHE / LOCAL' ?></span>
-                        <span><?= e($fc['source_label']) ?> (<?= e($fc['updated_at']) ?>)</span>
-                    </p>
-
-                    <div class="spot-card-actions">
-                        <a href="/spot?slug=<?= e(urlencode($sp['slug'])) ?>" class="btn btn-secondary btn-sm">
-                            <span>Détails &amp; historique</span>
-                            <?= svg_icon('arrow-right', 'icon-xs') ?>
-                        </a>
-                        <a href="/log?spot=<?= e(urlencode($sp['slug'])) ?>" class="btn btn-primary btn-sm">
-                            <span>Déclarer ici</span>
-                        </a>
-                    </div>
-                </article>
+                <tr>
+                    <th scope="row" class="cell-spot">
+                        <a href="/spot?slug=<?= e(urlencode($sp['slug'])) ?>" class="spot-link"><?= e($sp['name']) ?></a>
+                        <span class="spot-place"><?= e($sp['city']) ?>, <?= e($sp['region']) ?></span>
+                    </th>
+                    <td data-label="<?= e(t('col.swell')) ?>" class="num">
+                        <?= e(fmt_num($fc['wave_height_m'], 1)) ?>&nbsp;m
+                        <span class="sub"><?= e((string)$fc['wave_period_s']) ?>&nbsp;s</span><?php if ($isEstimate): ?><span class="estimate" title="<?= e(t('home.estimate_title')) ?>">*</span><?php endif; ?>
+                    </td>
+                    <td data-label="<?= e(t('col.wind')) ?>" class="num cell-wind">
+                        <?= svg_dir_arrow($fc['wind_direction_deg'] ?? null, t('dir.wind')) ?>
+                        <span><?= e((string)$fc['wind_speed_kmh']) ?>&nbsp;km/h <span class="sub"><?= e(cardinal_direction((float)$fc['wind_direction_deg'])) ?></span></span>
+                    </td>
+                    <td data-label="<?= e(t('col.water')) ?>" class="num"><?= e(fmt_num($fc['water_temp_c'], 1)) ?>&nbsp;°C</td>
+                    <td data-label="<?= e(t('col.reports')) ?>" class="num"><?= e((string)$card['session_count']) ?></td>
+                    <td data-label="<?= e(t('col.flags')) ?>">
+                        <span class="state state--<?= e($st['level']) ?>"><?= e($st['label']) ?></span>
+                    </td>
+                </tr>
             <?php endforeach; ?>
-        </div>
-    </div>
+        </tbody>
+    </table>
+    <?php if ($hasEstimate): ?>
+        <p class="footnote"><?= e(t('home.estimate_note')) ?></p>
+    <?php endif; ?>
 </section>
 
-<section class="section section-alt" aria-labelledby="how-heading">
-    <div class="container">
-        <h2 id="how-heading">Comment fonctionne le suivi Surfrider ?</h2>
-        <div class="steps-grid">
-            <div class="step-card glass-card">
-                <span class="step-num mono">01</span>
-                <h3>Avant la mise à l'eau</h3>
-                <p>Consultez houle, période, vent, nature du fond marin et alertes sanitaires récentes pour choisir votre spot en sécurité.</p>
+<section class="section section--band" aria-labelledby="fiches-titre">
+    <div class="wrap split">
+        <div>
+            <div class="section-head">
+                <h2 id="fiches-titre"><?= e(t('home.latest')) ?></h2>
+                <a href="/dashboard" class="link-arrow"><?= e(t('home.all')) ?></a>
             </div>
-            <div class="step-card glass-card">
-                <span class="step-num mono">02</span>
-                <h3>Après la session (30 s)</h3>
-                <p>Remplacez la fiche papier : durée automatique, fréquentation du plan d'eau, produits utilisés et observations de pollution.</p>
-            </div>
-            <div class="step-card glass-card">
-                <span class="step-num mono">03</span>
-                <h3>Expertise &amp; plaidoyer</h3>
-                <p>Les données alimentent les graphiques de l'observatoire et s'exportent en CSV/JSON pour soutenir une surveillance européenne toute l'année.</p>
-            </div>
+            <?php if ($recentSessions === []): ?>
+                <p class="empty"><?= e(t('home.no_reports')) ?> <a href="/log"><?= e(t('home.first')) ?></a>.</p>
+            <?php else: ?>
+                <ol class="logbook">
+                    <?php foreach ($recentSessions as $s): ?>
+                        <?php $pol = (string)$s['pollution_observed']; ?>
+                        <li>
+                            <span class="logbook-date num"><?= e(fmt_date($s['session_date'])) ?></span>
+                            <span class="logbook-main">
+                                <strong><?= e($s['waterman_name']) ?></strong> <?= e(t('home.at')) ?>
+                                <a href="/spot?slug=<?= e(urlencode($s['spot_slug'])) ?>"><?= e($s['spot_name']) ?></a>,
+                                <span class="num"><?= e(format_duration_hhmm((int)$s['duration_minutes'])) ?></span> <?= e(t('home.in_water')) ?>
+                                <?php if ($s['notes'] !== ''): ?>
+                                    <q class="logbook-note"><?= e($s['notes']) ?></q>
+                                <?php endif; ?>
+                            </span>
+                            <span class="tag <?= $pol === 'aucune' ? 'tag--ok' : 'tag--warn' ?>">
+                                <?= e($pol === 'aucune' ? t('tag.ok') : ($pollution[$pol] ?? $pol)) ?>
+                            </span>
+                        </li>
+                    <?php endforeach; ?>
+                </ol>
+            <?php endif; ?>
         </div>
+
+        <aside class="about" aria-labelledby="pourquoi-titre">
+            <h2 id="pourquoi-titre"><?= e(t('home.why_title')) ?></h2>
+            <p><?= e(t('home.why_1')) ?></p>
+            <p><?= e(t('home.why_2')) ?></p>
+            <p><a href="/log" class="link-arrow"><?= e(t('nav.log')) ?></a></p>
+        </aside>
     </div>
 </section>

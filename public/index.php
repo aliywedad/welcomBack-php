@@ -9,6 +9,7 @@ ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
 require_once __DIR__ . '/../src/config.php';
+require_once __DIR__ . '/../src/i18n.php';
 require_once __DIR__ . '/../src/helpers.php';
 require_once __DIR__ . '/../src/icons.php';
 require_once __DIR__ . '/../src/db.php';
@@ -33,6 +34,18 @@ if (session_status() === PHP_SESSION_NONE) {
 
 $uriPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+// Language switch (?lang=fr|en): remember the choice in the session, then redirect
+// to the same URL without the parameter so links stay clean. French is the default.
+if ($method === 'GET' && isset($_GET['lang']) && is_string($_GET['lang'])) {
+    if (in_array($_GET['lang'], SUPPORTED_LANGS, true)) {
+        $_SESSION['lang'] = $_GET['lang'];
+    }
+    $query = $_GET;
+    unset($query['lang']);
+    header('Location: ' . $uriPath . ($query !== [] ? '?' . http_build_query($query) : ''), true, 303);
+    exit;
+}
 
 // Let PHP built-in dev server serve static files in /assets/ directly
 if (PHP_SAPI === 'cli-server' && str_starts_with($uriPath, '/assets/')) {
@@ -85,7 +98,7 @@ try {
         }
 
         render_page('home', [
-            'pageTitle' => APP_NAME . ' — Conditions & suivi littoral',
+            'pageTitle' => t('title.home') . ' — ' . APP_NAME,
             'activeRoute' => '/',
             'analytics' => $analytics,
             'spotCards' => $spotCards,
@@ -101,7 +114,7 @@ try {
         if ($spot === null) {
             http_response_code(404);
             render_page('not_found', [
-                'pageTitle' => 'Spot introuvable — ' . APP_NAME,
+                'pageTitle' => t('title.spot_404') . ' — ' . APP_NAME,
                 'activeRoute' => '/',
             ]);
             exit;
@@ -125,7 +138,7 @@ try {
     // Route: POST /spot/refresh
     if ($uriPath === '/spot/refresh' && $method === 'POST') {
         if (!verify_csrf($_POST['csrf_token'] ?? null)) {
-            set_flash('error', 'Jeton de sécurité invalide. Veuillez réessayer.');
+            set_flash('error', t('flash.csrf'));
             header('Location: /', true, 303);
             exit;
         }
@@ -133,7 +146,7 @@ try {
         $spot = $slug !== '' ? fetch_spot_by_slug($pdo, $slug) : null;
         if ($spot !== null) {
             get_spot_forecast($pdo, $spot, true);
-            set_flash('success', 'Conditions marines actualisées pour ' . $spot['name'] . '.');
+            set_flash('success', t('flash.refreshed', ['spot' => $spot['name']]));
             header('Location: /spot?slug=' . urlencode($slug), true, 303);
             exit;
         }
@@ -175,15 +188,12 @@ try {
             }
 
             if (!verify_csrf($_POST['csrf_token'] ?? null)) {
-                $errors['csrf'] = 'Votre session a expiré. Veuillez soumettre à nouveau le formulaire.';
+                $errors['csrf'] = t('err.csrf');
             } else {
                 $result = validate_and_create_session($pdo, $_POST, $spotsById);
                 if ($result['ok']) {
                     $durText = format_duration_hhmm((int)$result['duration']);
-                    set_flash(
-                        'success',
-                        "Session enregistrée ({$durText}) ! Merci pour votre contribution aux données Surfrider."
-                    );
+                    set_flash('success', t('flash.saved', ['duration' => $durText]));
                     header('Location: /dashboard', true, 303);
                     exit;
                 }
@@ -192,7 +202,7 @@ try {
         }
 
         render_page('log_form', [
-            'pageTitle' => 'Déclarer une session — ' . APP_NAME,
+            'pageTitle' => t('title.log') . ' — ' . APP_NAME,
             'activeRoute' => '/log',
             'spots' => $spots,
             'errors' => $errors,
@@ -214,7 +224,7 @@ try {
         $analytics = build_dashboard_analytics($sessions);
 
         render_page('dashboard', [
-            'pageTitle' => 'Observatoire Surfrider — ' . APP_NAME,
+            'pageTitle' => t('title.dashboard') . ' — ' . APP_NAME,
             'activeRoute' => '/dashboard',
             'spots' => $spots,
             'filters' => $filters,
@@ -257,11 +267,11 @@ try {
     // 404 fallback
     http_response_code(404);
     render_page('not_found', [
-        'pageTitle' => 'Page introuvable — ' . APP_NAME,
+        'pageTitle' => t('title.404') . ' — ' . APP_NAME,
         'activeRoute' => '',
     ]);
 } catch (Throwable $ex) {
     log_app_error($ex->getMessage() . ' in ' . $ex->getFile() . ':' . $ex->getLine());
     http_response_code(500);
-    echo '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Erreur serveur</title></head><body><h1>Erreur interne</h1><p>Une erreur est survenue. Veuillez réessayer.</p></body></html>';
+    echo '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Erreur serveur / Server error</title></head><body><h1>Erreur interne</h1><p>Une erreur est survenue. Veuillez réessayer.</p><p lang="en">Something went wrong. Please try again.</p></body></html>';
 }

@@ -2,228 +2,199 @@
 $exportQuery = http_build_query(array_filter($filters, static fn($v) => $v !== ''));
 $csvUrl = '/export?format=csv' . ($exportQuery !== '' ? '&' . $exportQuery : '');
 $jsonUrl = '/export?format=json' . ($exportQuery !== '' ? '&' . $exportQuery : '');
+$isFiltered = $exportQuery !== '';
+$products = product_labels();
+$pollution = pollution_labels();
+$symptoms = symptom_labels();
+
+// One-sentence summaries written above each chart (readable without the graphic)
+$topSpot = null;
+foreach ($analytics['spot_hours_chart'] as $row) {
+    if ($topSpot === null || $row['value'] > $topSpot['value']) {
+        $topSpot = $row;
+    }
+}
+$topProduct = null;
+foreach ($analytics['products_chart'] as $row) {
+    if ($topProduct === null || $row['value'] > $topProduct['value']) {
+        $topProduct = $row;
+    }
+}
+$total = max(1, (int)$analytics['total_sessions']);
 ?>
-
-<section class="section">
-    <div class="container">
-        <div class="section-head">
-            <div>
-                <h1>Observatoire &amp; extraction Surfrider</h1>
-                <p class="section-desc">
-                    Visualisation des temps d'exposition, produits utilisés et alertes littorales pour appuyer le plaidoyer européen toute l'année.
-                </p>
-            </div>
-            <div class="export-actions">
-                <a href="<?= e($csvUrl) ?>" class="btn btn-secondary">
-                    <?= svg_icon('download', 'icon-sm') ?>
-                    <span>Export CSV</span>
-                </a>
-                <a href="<?= e($jsonUrl) ?>" class="btn btn-primary">
-                    <?= svg_icon('download', 'icon-sm') ?>
-                    <span>Export JSON</span>
-                </a>
-            </div>
+<section class="wrap section">
+    <header class="page-head page-head--row">
+        <div>
+            <p class="kicker"><?= e(t('dash.kicker')) ?></p>
+            <h1><?= e(t('dash.title')) ?></h1>
+            <p class="page-intro">
+                <?= e(t('dash.intro')) ?>
+                <?= $isFiltered ? e(t('dash.intro_filtered')) : '' ?>
+            </p>
         </div>
+        <p class="exports">
+            <a href="<?= e($csvUrl) ?>" class="btn btn--plain btn--small"><?= e(t('dash.csv')) ?></a>
+            <a href="<?= e($jsonUrl) ?>" class="btn btn--plain btn--small"><?= e(t('dash.json')) ?></a>
+        </p>
+    </header>
 
-        <form method="GET" action="/dashboard" class="filter-bar glass-card" aria-label="Filtrer les relevés Surfrider">
-            <div class="filter-field">
-                <label for="filter-spot">Spot</label>
-                <select id="filter-spot" name="spot">
-                    <option value="">Tous les spots</option>
-                    <?php foreach ($spots as $sp): ?>
-                        <option value="<?= e($sp['slug']) ?>"<?= $filters['spot'] === $sp['slug'] ? ' selected' : '' ?>>
-                            <?= e($sp['city']) ?> — <?= e($sp['name']) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-
-            <div class="filter-field">
-                <label for="filter-from">Du</label>
-                <input type="date" id="filter-from" name="from" value="<?= e($filters['from']) ?>">
-            </div>
-
-            <div class="filter-field">
-                <label for="filter-to">Au</label>
-                <input type="date" id="filter-to" name="to" value="<?= e($filters['to']) ?>">
-            </div>
-
-            <div class="filter-field">
-                <label for="filter-pollution">État du milieu</label>
-                <select id="filter-pollution" name="pollution">
-                    <option value="">Tous les états</option>
-                    <?php foreach (POLLUTION_LEVELS as $key => $label): ?>
-                        <option value="<?= e($key) ?>"<?= $filters['pollution'] === $key ? ' selected' : '' ?>>
-                            <?= e($label) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-
-            <div class="filter-actions">
-                <button type="submit" class="btn btn-primary btn-sm">
-                    <?= svg_icon('filter', 'icon-xs') ?>
-                    <span>Filtrer</span>
-                </button>
-                <a href="/dashboard" class="btn btn-secondary btn-sm">Réinitialiser</a>
-            </div>
-        </form>
-
-        <div class="kpi-grid kpi-grid-4">
-            <div class="kpi-box glass-card">
-                <span class="kpi-label">Sessions filtrées</span>
-                <strong class="kpi-value mono"><?= e((string)$analytics['total_sessions']) ?></strong>
-            </div>
-            <div class="kpi-box glass-card">
-                <span class="kpi-label">Exposition totale à l'eau</span>
-                <strong class="kpi-value mono"><?= e(format_duration_hhmm((int)$analytics['total_minutes'])) ?></strong>
-                <span class="kpi-sub"><?= e(number_format((float)$analytics['total_hours'], 1, ',', ' ')) ?> heures cumulées</span>
-            </div>
-            <div class="kpi-box glass-card">
-                <span class="kpi-label">Observations pollution / déchets</span>
-                <strong class="kpi-value mono <?= $analytics['pollution_alerts'] > 0 ? 'text-warn' : 'text-ok' ?>">
-                    <?= e((string)$analytics['pollution_alerts']) ?>
-                </strong>
-            </div>
-            <div class="kpi-box glass-card">
-                <span class="kpi-label">Symptômes déclarés</span>
-                <strong class="kpi-value mono <?= $analytics['symptom_cases'] > 0 ? 'text-danger' : 'text-ok' ?>">
-                    <?= e((string)$analytics['symptom_cases']) ?>
-                </strong>
-            </div>
+    <form method="GET" action="/dashboard" class="filters" aria-label="<?= e(t('dash.filters_label')) ?>">
+        <div class="field">
+            <label for="filter-spot"><?= e(t('dash.f_spot')) ?></label>
+            <select id="filter-spot" name="spot">
+                <option value=""><?= e(t('dash.all_m')) ?></option>
+                <?php foreach ($spots as $sp): ?>
+                    <option value="<?= e($sp['slug']) ?>"<?= $filters['spot'] === $sp['slug'] ? ' selected' : '' ?>><?= e($sp['city']) ?> — <?= e($sp['name']) ?></option>
+                <?php endforeach; ?>
+            </select>
         </div>
+        <div class="field">
+            <label for="filter-from"><?= e(t('dash.from')) ?></label>
+            <input type="date" id="filter-from" name="from" value="<?= e($filters['from']) ?>">
+        </div>
+        <div class="field">
+            <label for="filter-to"><?= e(t('dash.to')) ?></label>
+            <input type="date" id="filter-to" name="to" value="<?= e($filters['to']) ?>">
+        </div>
+        <div class="field">
+            <label for="filter-pollution"><?= e(t('dash.f_obs')) ?></label>
+            <select id="filter-pollution" name="pollution">
+                <option value=""><?= e(t('dash.all_f')) ?></option>
+                <?php foreach ($pollution as $key => $label): ?>
+                    <option value="<?= e($key) ?>"<?= $filters['pollution'] === $key ? ' selected' : '' ?>><?= e($label) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="filters-actions">
+            <button type="submit" class="btn btn--ink btn--small"><?= e(t('dash.filter')) ?></button>
+            <?php if ($isFiltered): ?>
+                <a href="/dashboard" class="link-quiet"><?= e(t('dash.clear')) ?></a>
+            <?php endif; ?>
+        </div>
+    </form>
 
-        <div class="charts-grid">
-            <article class="glass-card chart-card">
-                <h2>Exposition cumulée par spot (en heures)</h2>
-                <p class="chart-sub">Graphique SVG généré côté serveur en PHP pur (trié par durée décroissante).</p>
-                <?= render_svg_horizontal_bar_chart(
-                    $analytics['spot_hours_chart'],
-                    'Heures d exposition cumulées par spot',
-                    'h',
-                    '#22C55E',
-                    '#38BDF8'
-                ) ?>
-                <?php if ($analytics['spot_hours_chart'] !== []): ?>
-                    <details class="a11y-table-toggle">
-                        <summary>Voir les valeurs détaillées (tableau accessible)</summary>
-                        <table class="data-table compact-table">
-                            <thead>
-                                <tr><th>Spot</th><th>Heures cumulées</th></tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($analytics['spot_hours_chart'] as $row): ?>
-                                    <tr>
-                                        <td><?= e($row['label']) ?></td>
-                                        <td class="mono"><?= e(number_format((float)$row['value'], 2, ',', ' ')) ?> h</td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </details>
+    <dl class="stats">
+        <div>
+            <dt><?= e(t('stat.reports_short')) ?></dt>
+            <dd class="num"><?= e((string)$analytics['total_sessions']) ?></dd>
+        </div>
+        <div>
+            <dt><?= e(t('stat.time')) ?></dt>
+            <dd class="num"><?= e(format_duration_hhmm((int)$analytics['total_minutes'])) ?></dd>
+        </div>
+        <div>
+            <dt><?= e(t('stat.pollution_short')) ?></dt>
+            <dd class="num"><?= e((string)$analytics['pollution_alerts']) ?> <span class="sub">/ <?= e((string)$analytics['total_sessions']) ?></span></dd>
+        </div>
+        <div>
+            <dt><?= e(t('stat.symptoms_short')) ?></dt>
+            <dd class="num"><?= e((string)$analytics['symptom_cases']) ?> <span class="sub">/ <?= e((string)$analytics['total_sessions']) ?></span></dd>
+        </div>
+    </dl>
+
+    <div class="charts">
+        <figure class="chart">
+            <figcaption>
+                <h2 class="h-small"><?= e(t('dash.chart1')) ?></h2>
+                <?php if ($topSpot !== null): ?>
+                    <p class="chart-summary"><?= e(t('dash.chart1_summary', ['spot' => $topSpot['label'], 'hours' => fmt_num($topSpot['value'], 1), 'n' => $topSpot['sessions']])) ?></p>
                 <?php endif; ?>
-            </article>
+            </figcaption>
+            <?= render_svg_horizontal_bar_chart($analytics['spot_hours_chart'], t('dash.chart1_svg'), t('unit.h')) ?>
+            <?php if ($analytics['spot_hours_chart'] !== []): ?>
+                <details class="table-toggle">
+                    <summary><?= e(t('dash.see_numbers')) ?></summary>
+                    <table class="data data--compact">
+                        <thead><tr><th scope="col"><?= e(t('col.spot')) ?></th><th scope="col" class="num"><?= e(t('col.hours')) ?></th><th scope="col" class="num"><?= e(t('col.sessions')) ?></th></tr></thead>
+                        <tbody>
+                            <?php foreach ($analytics['spot_hours_chart'] as $row): ?>
+                                <tr><td><?= e($row['label']) ?></td><td class="num"><?= e(fmt_num($row['value'], 2)) ?></td><td class="num"><?= e((string)$row['sessions']) ?></td></tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </details>
+            <?php endif; ?>
+        </figure>
 
-            <article class="glass-card chart-card">
-                <h2>Produits déclarés avant mise à l'eau</h2>
-                <p class="chart-sub">Fréquence des produits chimiques et cosmétiques recensés dans les sessions.</p>
-                <?= render_svg_horizontal_bar_chart(
-                    $analytics['products_chart'],
-                    'Fréquence des produits utilisés par les watermen',
-                    'sessions',
-                    '#38BDF8',
-                    '#F59E0B'
-                ) ?>
-                <?php if ($analytics['products_chart'] !== []): ?>
-                    <details class="a11y-table-toggle">
-                        <summary>Voir les valeurs détaillées (tableau accessible)</summary>
-                        <table class="data-table compact-table">
-                            <thead>
-                                <tr><th>Produit</th><th>Sessions</th></tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($analytics['products_chart'] as $row): ?>
-                                    <tr>
-                                        <td><?= e($row['label']) ?></td>
-                                        <td class="mono"><?= e((string)$row['value']) ?></td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </details>
+        <figure class="chart">
+            <figcaption>
+                <h2 class="h-small"><?= e(t('dash.chart2')) ?></h2>
+                <?php if ($topProduct !== null): ?>
+                    <p class="chart-summary"><?= e(t('dash.chart2_summary', ['product' => $topProduct['label'], 'n' => $topProduct['value'], 'total' => $analytics['total_sessions'], 'pct' => round($topProduct['value'] * 100 / $total)])) ?></p>
                 <?php endif; ?>
-            </article>
-        </div>
-
-        <div class="section-head section-head-spaced">
-            <h2>Journal complet des sessions (<?= e((string)count($sessions)) ?>)</h2>
-            <a href="/log" class="btn btn-primary btn-sm">
-                <?= svg_icon('plus-circle', 'icon-xs') ?>
-                <span>Nouvelle session</span>
-            </a>
-        </div>
-
-        <?php if ($sessions === []): ?>
-            <div class="glass-card empty-box">
-                <p>Aucune session ne correspond aux filtres sélectionnés.</p>
-                <a href="/dashboard" class="btn btn-secondary">Afficher toutes les sessions</a>
-            </div>
-        <?php else: ?>
-            <div class="table-wrap glass-card">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Date</th>
-                            <th>Spot (Ville)</th>
-                            <th>Waterman</th>
-                            <th>Horaires &amp; Durée</th>
-                            <th>Fréquentation (Baign. / Naut. / Bat.)</th>
-                            <th>Produits</th>
-                            <th>Pollution &amp; Santé</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php foreach ($sessions as $s): ?>
-                            <?php
-                            $prods = json_decode((string)$s['products_used'], true) ?: [];
-                            $prodLabels = array_map(static fn($k) => SURFRIDER_PRODUCTS[$k] ?? $k, $prods);
-                            $totalBoats = (int)$s['boats_fishing'] + (int)$s['boats_leisure'] + (int)$s['boats_sailing'];
-                            $pol = (string)$s['pollution_observed'];
-                            ?>
-                            <tr>
-                                <td class="mono"><?= e($s['session_date']) ?></td>
-                                <td>
-                                    <a href="/spot?slug=<?= e(urlencode($s['spot_slug'])) ?>" class="table-link">
-                                        <strong><?= e($s['spot_name']) ?></strong>
-                                    </a>
-                                    <div class="muted-text"><?= e($s['spot_city']) ?></div>
-                                </td>
-                                <td><?= e($s['waterman_name']) ?></td>
-                                <td class="mono">
-                                    <?= e($s['start_time']) ?> → <?= e($s['end_time']) ?>
-                                    <div class="muted-text"><?= e(format_duration_hhmm((int)$s['duration_minutes'])) ?></div>
-                                </td>
-                                <td class="mono">
-                                    <?= e((string)$s['swimmers_count']) ?> / <?= e((string)$s['nautical_users_count']) ?> / <?= e((string)$totalBoats) ?>
-                                    <div class="muted-text">P:<?= e((string)$s['boats_fishing']) ?> L:<?= e((string)$s['boats_leisure']) ?> V:<?= e((string)$s['boats_sailing']) ?></div>
-                                </td>
-                                <td><?= $prodLabels !== [] ? e(implode(', ', $prodLabels)) : '<span class="muted-text">Aucun</span>' ?></td>
-                                <td>
-                                    <span class="tag <?= $pol === 'aucune' ? 'tag-ok' : 'tag-warn' ?>">
-                                        <?= e(POLLUTION_LEVELS[$pol] ?? $pol) ?>
-                                    </span>
-                                    <?php if (($s['health_symptoms'] ?? 'aucun') !== 'aucun'): ?>
-                                        <div class="symptom-note"><?= e(HEALTH_SYMPTOMS[$s['health_symptoms']] ?? $s['health_symptoms']) ?></div>
-                                    <?php endif; ?>
-                                    <?php if ($s['notes'] !== ''): ?>
-                                        <div class="table-note"><?= e($s['notes']) ?></div>
-                                    <?php endif; ?>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
-        <?php endif; ?>
+            </figcaption>
+            <?= render_svg_horizontal_bar_chart($analytics['products_chart'], t('dash.chart2_svg'), t('unit.reports'), t('unit.report')) ?>
+            <?php if ($analytics['products_chart'] !== []): ?>
+                <details class="table-toggle">
+                    <summary><?= e(t('dash.see_numbers')) ?></summary>
+                    <table class="data data--compact">
+                        <thead><tr><th scope="col"><?= e(t('col.product')) ?></th><th scope="col" class="num"><?= e(t('col.reports')) ?></th></tr></thead>
+                        <tbody>
+                            <?php foreach ($analytics['products_chart'] as $row): ?>
+                                <tr><td><?= e($row['label']) ?></td><td class="num"><?= e((string)$row['value']) ?></td></tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </details>
+            <?php endif; ?>
+        </figure>
     </div>
+
+    <div class="section-head section-head--spaced">
+        <h2><?= e(t('dash.reports')) ?> <span class="count">(<?= e((string)count($sessions)) ?>)</span></h2>
+        <a href="/log" class="link-arrow"><?= e(t('dash.add')) ?></a>
+    </div>
+
+    <?php if ($sessions === []): ?>
+        <p class="empty"><?= e(t('dash.none')) ?> <a href="/dashboard"><?= e(t('dash.show_all')) ?></a>.</p>
+    <?php else: ?>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="<?= e(t('dash.list_label')) ?>">
+            <table class="data">
+                <thead>
+                    <tr>
+                        <th scope="col"><?= e(t('col.date')) ?></th>
+                        <th scope="col"><?= e(t('col.spot')) ?></th>
+                        <th scope="col"><?= e(t('col.surfer')) ?></th>
+                        <th scope="col"><?= e(t('col.in_water')) ?></th>
+                        <th scope="col" class="num" title="<?= e(t('col.swimmers')) ?>"><?= e(t('col.swimmers_short')) ?></th>
+                        <th scope="col" class="num" title="<?= e(t('col.nautical')) ?>"><?= e(t('col.nautical_short')) ?></th>
+                        <th scope="col" class="num" title="<?= e(t('col.boats_detail')) ?>"><?= e(t('col.boats')) ?> <span class="sub"><?= e(t('col.boats_abbr')) ?></span></th>
+                        <th scope="col"><?= e(t('col.products')) ?></th>
+                        <th scope="col"><?= e(t('col.observations')) ?></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($sessions as $s): ?>
+                        <?php
+                        $prods = json_decode((string)$s['products_used'], true) ?: [];
+                        $prodLabels = array_map(static fn($k) => $products[$k] ?? $k, $prods);
+                        $pol = (string)$s['pollution_observed'];
+                        ?>
+                        <tr>
+                            <td class="tnum nowrap"><?= e(fmt_date($s['session_date'])) ?></td>
+                            <td>
+                                <a href="/spot?slug=<?= e(urlencode($s['spot_slug'])) ?>"><?= e($s['spot_name']) ?></a>
+                                <span class="sub block"><?= e($s['spot_city']) ?></span>
+                            </td>
+                            <td><?= e($s['waterman_name']) ?></td>
+                            <td class="tnum nowrap"><?= e($s['start_time']) ?>–<?= e($s['end_time']) ?> <span class="sub block"><?= e(format_duration_hhmm((int)$s['duration_minutes'])) ?></span></td>
+                            <td class="num"><?= e((string)$s['swimmers_count']) ?></td>
+                            <td class="num"><?= e((string)$s['nautical_users_count']) ?></td>
+                            <td class="num nowrap"><?= e((string)$s['boats_fishing']) ?>/<?= e((string)$s['boats_leisure']) ?>/<?= e((string)$s['boats_sailing']) ?></td>
+                            <td><?= $prodLabels !== [] ? e(implode(', ', $prodLabels)) : '<span class="sub">' . e(t('none')) . '</span>' ?></td>
+                            <td>
+                                <span class="tag <?= $pol === 'aucune' ? 'tag--ok' : 'tag--warn' ?>"><?= e($pol === 'aucune' ? t('tag.ok') : ($pollution[$pol] ?? $pol)) ?></span>
+                                <?php if (($s['health_symptoms'] ?? 'aucun') !== 'aucun'): ?>
+                                    <span class="symptom"><?= e($symptoms[$s['health_symptoms']] ?? $s['health_symptoms']) ?></span>
+                                <?php endif; ?>
+                                <?php if ($s['notes'] !== ''): ?>
+                                    <span class="note"><?= e($s['notes']) ?></span>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
 </section>

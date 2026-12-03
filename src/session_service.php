@@ -70,39 +70,39 @@ function validate_and_create_session(PDO $pdo, array $post, array $spotsById): a
 
     $spotId = filter_var($post['spot_id'] ?? null, FILTER_VALIDATE_INT);
     if ($spotId === false || !isset($spotsById[$spotId])) {
-        $errors['spot_id'] = 'Veuillez sélectionner un spot valide.';
+        $errors['spot_id'] = t('err.spot');
     }
 
     $waterman = trim((string)($post['waterman_name'] ?? ''));
     if ($waterman === '' || mb_strlen($waterman, 'UTF-8') > 80) {
-        $errors['waterman_name'] = 'Indiquez un nom ou pseudo de waterman (1 à 80 caractères).';
+        $errors['waterman_name'] = t('err.name');
     }
 
     $sessionDate = trim((string)($post['session_date'] ?? ''));
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $sessionDate)) {
-        $errors['session_date'] = 'Format de date invalide (AAAA-MM-JJ requis).';
+        $errors['session_date'] = t('err.date');
     }
 
     $startTime = trim((string)($post['start_time'] ?? ''));
     $endTime = trim((string)($post['end_time'] ?? ''));
     $duration = compute_duration_minutes($startTime, $endTime);
     if ($duration === null) {
-        $errors['end_time'] = 'L’heure de fin doit être postérieure à l’heure de début (format HH:MM).';
+        $errors['end_time'] = t('err.time');
     }
 
     $intFields = [
-        'swimmers_count' => 'Nombre de baigneurs',
-        'nautical_users_count' => 'Pratiquants nautiques',
-        'boats_fishing' => 'Bateaux de pêche',
-        'boats_leisure' => 'Bateaux de loisir',
-        'boats_sailing' => 'Bateaux à voiles',
+        'swimmers_count' => t('count.swimmers'),
+        'nautical_users_count' => t('count.nautical'),
+        'boats_fishing' => t('count.fishing'),
+        'boats_leisure' => t('count.leisure'),
+        'boats_sailing' => t('count.sailing'),
     ];
     $counts = [];
     foreach ($intFields as $field => $label) {
         $raw = trim((string)($post[$field] ?? '0'));
         $val = filter_var($raw === '' ? '0' : $raw, FILTER_VALIDATE_INT);
         if ($val === false || $val < 0 || $val > 5000) {
-            $errors[$field] = $label . ' doit être un entier entre 0 et 5000.';
+            $errors[$field] = t('err.count', ['label' => $label]);
             $counts[$field] = 0;
         } else {
             $counts[$field] = $val;
@@ -122,17 +122,17 @@ function validate_and_create_session(PDO $pdo, array $post, array $spotsById): a
 
     $pollution = (string)($post['pollution_observed'] ?? 'aucune');
     if (!array_key_exists($pollution, POLLUTION_LEVELS)) {
-        $errors['pollution_observed'] = 'Niveau de pollution invalide.';
+        $errors['pollution_observed'] = t('err.pollution');
     }
 
     $symptom = (string)($post['health_symptoms'] ?? 'aucun');
     if (!array_key_exists($symptom, HEALTH_SYMPTOMS)) {
-        $errors['health_symptoms'] = 'Symptôme invalide.';
+        $errors['health_symptoms'] = t('err.symptom');
     }
 
     $notes = trim((string)($post['notes'] ?? ''));
     if (mb_strlen($notes, 'UTF-8') > 600) {
-        $errors['notes'] = 'Les observations ne doivent pas dépasser 600 caractères.';
+        $errors['notes'] = t('err.notes');
     }
 
     if ($errors !== []) {
@@ -182,7 +182,7 @@ function build_dashboard_analytics(array $sessions): array
     $spotHours = [];
     $productCounts = [];
 
-    foreach (SURFRIDER_PRODUCTS as $key => $label) {
+    foreach (product_labels() as $key => $label) {
         $productCounts[$key] = ['label' => $label, 'value' => 0];
     }
 

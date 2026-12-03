@@ -1,131 +1,132 @@
-<section class="section">
-    <div class="container">
-        <nav class="breadcrumb" aria-label="Fil d'Ariane">
-            <a href="/">Spots</a>
-            <span aria-hidden="true">/</span>
-            <span><?= e($spot['city']) ?> — <?= e($spot['name']) ?></span>
-        </nav>
+<?php
+$source = (string)($forecast['source'] ?? '');
+$sourceText = in_array($source, ['live', 'cached', 'stale', 'fallback'], true) ? t('spot.src.' . $source) : '';
+$products = product_labels();
+$pollution = pollution_labels();
+$symptoms = symptom_labels();
+$lon = (float)$spot['lon'];
+?>
+<section class="wrap section spot-page">
+    <nav class="crumbs" aria-label="<?= e(t('crumbs')) ?>">
+        <a href="/"><?= e(t('nav.spots')) ?></a> <span aria-hidden="true">/</span> <span aria-current="page"><?= e($spot['name']) ?></span>
+    </nav>
 
-        <div class="spot-hero glass-card">
-            <div class="spot-hero-main">
-                <p class="spot-region">
-                    <?= svg_icon('map-pin', 'icon-xs') ?>
-                    <span><?= e($spot['city']) ?> · <?= e($spot['region']) ?> (<?= e((string)$spot['lat']) ?>, <?= e((string)$spot['lon']) ?>)</span>
-                </p>
-                <h1><?= e($spot['name']) ?></h1>
-                <p class="spot-detail-note">
-                    <strong>Fond marin :</strong> <?= e($spot['seabed_type']) ?> ·
-                    <strong>Marée :</strong> <?= e($spot['tide_note']) ?> ·
-                    <strong>Point de vue :</strong> <?= e($spot['webcam_label']) ?>
-                </p>
-                <div class="spot-status-bar">
-                    <span class="status-badge status-<?= e($status['level']) ?>">
-                        <?= svg_icon($status['icon'], 'icon-xs') ?>
-                        <span><?= e($status['label']) ?></span>
-                    </span>
-                    <span class="status-detail"><?= e($status['detail']) ?></span>
+    <header class="spot-head">
+        <p class="kicker"><?= e($spot['city']) ?> &middot; <?= e($spot['region']) ?></p>
+        <h1><?= e($spot['name']) ?></h1>
+        <p class="spot-coords num"><?= e(number_format((float)$spot['lat'], 4, '.', '')) ?>&deg;N, <?= e(number_format(abs($lon), 4, '.', '')) ?>&deg;<?= e($lon < 0 ? t('coord.w') : t('coord.e')) ?></p>
+    </header>
+
+    <div class="spot-grid">
+        <div>
+            <h2 class="h-small"><?= e(t('spot.conditions')) ?></h2>
+            <dl class="facts">
+                <div>
+                    <dt><?= e(t('spot.swell')) ?></dt>
+                    <dd class="num">
+                        <span class="fact-big"><?= e(fmt_num($forecast['wave_height_m'], 1)) ?>&nbsp;m</span>
+                        <span class="fact-line">
+                            <?= svg_dir_arrow($forecast['wave_direction_deg'] ?? null, t('dir.swell')) ?>
+                            <?= e(t('spot.period_sector', ['period' => $forecast['wave_period_s'], 'dir' => cardinal_direction((float)$forecast['wave_direction_deg'])])) ?>
+                        </span>
+                    </dd>
                 </div>
-            </div>
+                <div>
+                    <dt><?= e(t('spot.wind')) ?></dt>
+                    <dd class="num">
+                        <span class="fact-big"><?= e((string)$forecast['wind_speed_kmh']) ?>&nbsp;km/h</span>
+                        <span class="fact-line">
+                            <?= svg_dir_arrow($forecast['wind_direction_deg'] ?? null, t('dir.wind')) ?>
+                            <?= e(t('spot.sector', ['dir' => cardinal_direction((float)$forecast['wind_direction_deg']), 'deg' => $forecast['wind_direction_deg']])) ?>
+                        </span>
+                    </dd>
+                </div>
+                <div>
+                    <dt><?= e(t('spot.water')) ?></dt>
+                    <dd class="num"><span class="fact-big"><?= e(fmt_num($forecast['water_temp_c'], 1)) ?>&nbsp;°C</span></dd>
+                </div>
+                <div>
+                    <dt><?= e(t('spot.seabed')) ?></dt>
+                    <dd><?= e(td($spot['seabed_type'])) ?></dd>
+                </div>
+                <div>
+                    <dt><?= e(t('spot.tide')) ?></dt>
+                    <dd><?= e(td($spot['tide_note'])) ?></dd>
+                </div>
+                <div>
+                    <dt><?= e(t('spot.webcam')) ?></dt>
+                    <dd><?= e(td($spot['webcam_label'])) ?></dd>
+                </div>
+            </dl>
+            <p class="footnote"><?= e(t('spot.source', ['state' => $sourceText, 'time' => $forecast['updated_at']])) ?></p>
+        </div>
 
-            <div class="spot-hero-actions">
-                <a href="/log?spot=<?= e(urlencode($spot['slug'])) ?>" class="btn btn-primary">
-                    <?= svg_icon('plus-circle', 'icon-sm') ?>
-                    <span>Déclarer une session ici</span>
-                </a>
+        <aside class="panel panel--<?= e($status['level']) ?>" aria-labelledby="etat-titre">
+            <h2 id="etat-titre" class="h-small"><?= e(t('spot.flags_title')) ?></h2>
+            <p class="state state--<?= e($status['level']) ?> state--large"><?= e($status['label']) ?></p>
+            <p><?= e($status['detail']) ?>.</p>
+            <div class="panel-actions">
+                <a href="/log?spot=<?= e(urlencode($spot['slug'])) ?>" class="btn btn--primary"><?= e(t('spot.log_here')) ?></a>
                 <form method="POST" action="/spot/refresh">
                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                     <input type="hidden" name="slug" value="<?= e($spot['slug']) ?>">
-                    <button type="submit" class="btn btn-secondary">
-                        <?= svg_icon('refresh', 'icon-sm') ?>
-                        <span>Actualiser la météo marine</span>
-                    </button>
+                    <button type="submit" class="btn btn--plain"><?= e(t('spot.refresh')) ?></button>
                 </form>
             </div>
-        </div>
-
-        <div class="kpi-grid kpi-grid-4">
-            <div class="kpi-box glass-card">
-                <span class="kpi-label"><?= svg_icon('waves', 'icon-xs') ?> Hauteur &amp; période</span>
-                <strong class="kpi-value mono"><?= e((string)$forecast['wave_height_m']) ?> m / <?= e((string)$forecast['wave_period_s']) ?> s</strong>
-                <span class="kpi-sub">Direction <?= e(cardinal_direction((float)$forecast['wave_direction_deg'])) ?> (<?= e((string)$forecast['wave_direction_deg']) ?>°)</span>
-            </div>
-            <div class="kpi-box glass-card">
-                <span class="kpi-label"><?= svg_icon('wind', 'icon-xs') ?> Vent 10m</span>
-                <strong class="kpi-value mono"><?= e((string)$forecast['wind_speed_kmh']) ?> km/h</strong>
-                <span class="kpi-sub">Secteur <?= e(cardinal_direction((float)$forecast['wind_direction_deg'])) ?> (<?= e((string)$forecast['wind_direction_deg']) ?>°)</span>
-            </div>
-            <div class="kpi-box glass-card">
-                <span class="kpi-label"><?= svg_icon('thermometer', 'icon-xs') ?> Température de l'eau</span>
-                <strong class="kpi-value mono"><?= e((string)$forecast['water_temp_c']) ?> °C</strong>
-                <span class="kpi-sub">Source : <?= e($forecast['source_label']) ?></span>
-            </div>
-            <div class="kpi-box glass-card">
-                <span class="kpi-label"><?= svg_icon('clock', 'icon-xs') ?> Dernière mise à jour</span>
-                <strong class="kpi-value mono"><?= e($forecast['updated_at']) ?></strong>
-                <span class="kpi-sub">État : <?= e($forecast['source']) ?></span>
-            </div>
-        </div>
-
-        <div class="section-head section-head-spaced">
-            <h2>Derniers relevés des watermen sur ce spot (<?= e((string)count($spotSessions)) ?>)</h2>
-            <a href="/dashboard?spot=<?= e(urlencode($spot['slug'])) ?>" class="btn btn-outline btn-sm">
-                <span>Filtrer dans l'observatoire</span>
-                <?= svg_icon('arrow-right', 'icon-xs') ?>
-            </a>
-        </div>
-
-        <?php if ($spotSessions === []): ?>
-            <div class="glass-card empty-box">
-                <p>Aucune session enregistrée pour ce spot pour le moment.</p>
-                <a href="/log?spot=<?= e(urlencode($spot['slug'])) ?>" class="btn btn-primary">Être le premier à déclarer</a>
-            </div>
-        <?php else: ?>
-            <div class="table-wrap glass-card">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Date</th>
-                            <th>Waterman</th>
-                            <th>Créneau (Durée)</th>
-                            <th>Fréquentation</th>
-                            <th>Produits déclarés</th>
-                            <th>Milieu &amp; santé</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php foreach ($spotSessions as $s): ?>
-                            <?php
-                            $prods = json_decode((string)$s['products_used'], true) ?: [];
-                            $prodLabels = array_map(static fn($k) => SURFRIDER_PRODUCTS[$k] ?? $k, $prods);
-                            $totalBoats = (int)$s['boats_fishing'] + (int)$s['boats_leisure'] + (int)$s['boats_sailing'];
-                            $pol = (string)$s['pollution_observed'];
-                            ?>
-                            <tr>
-                                <td class="mono"><?= e($s['session_date']) ?></td>
-                                <td><strong><?= e($s['waterman_name']) ?></strong></td>
-                                <td class="mono"><?= e($s['start_time']) ?>–<?= e($s['end_time']) ?> (<?= e(format_duration_hhmm((int)$s['duration_minutes'])) ?>)</td>
-                                <td>
-                                    <?= e((string)$s['swimmers_count']) ?> baign. ·
-                                    <?= e((string)$s['nautical_users_count']) ?> naut. ·
-                                    <?= e((string)$totalBoats) ?> bat.
-                                </td>
-                                <td><?= $prodLabels !== [] ? e(implode(', ', $prodLabels)) : '<span class="muted-text">Aucun</span>' ?></td>
-                                <td>
-                                    <span class="tag <?= $pol === 'aucune' ? 'tag-ok' : 'tag-warn' ?>">
-                                        <?= e(POLLUTION_LEVELS[$pol] ?? $pol) ?>
-                                    </span>
-                                    <?php if (($s['health_symptoms'] ?? 'aucun') !== 'aucun'): ?>
-                                        <div class="symptom-note">Symptôme : <?= e(HEALTH_SYMPTOMS[$s['health_symptoms']] ?? $s['health_symptoms']) ?></div>
-                                    <?php endif; ?>
-                                    <?php if ($s['notes'] !== ''): ?>
-                                        <div class="table-note"><?= e($s['notes']) ?></div>
-                                    <?php endif; ?>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
-        <?php endif; ?>
+        </aside>
     </div>
+
+    <div class="section-head section-head--spaced">
+        <h2><?= e(t('spot.reports_title')) ?> <span class="count">(<?= e((string)count($spotSessions)) ?>)</span></h2>
+        <a href="/dashboard?spot=<?= e(urlencode($spot['slug'])) ?>" class="link-arrow"><?= e(t('spot.analyse')) ?></a>
+    </div>
+
+    <?php if ($spotSessions === []): ?>
+        <p class="empty"><?= e(t('spot.none')) ?> <a href="/log?spot=<?= e(urlencode($spot['slug'])) ?>"><?= e(t('spot.be_first')) ?></a>.</p>
+    <?php else: ?>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="<?= e(t('spot.reports_title')) ?>">
+            <table class="data">
+                <thead>
+                    <tr>
+                        <th scope="col"><?= e(t('col.date')) ?></th>
+                        <th scope="col"><?= e(t('col.surfer')) ?></th>
+                        <th scope="col"><?= e(t('col.in_water')) ?></th>
+                        <th scope="col" class="num" title="<?= e(t('col.swimmers')) ?>"><?= e(t('col.swimmers_short')) ?></th>
+                        <th scope="col" class="num" title="<?= e(t('col.nautical')) ?>"><?= e(t('col.nautical_short')) ?></th>
+                        <th scope="col" class="num"><?= e(t('col.boats')) ?></th>
+                        <th scope="col"><?= e(t('col.products')) ?></th>
+                        <th scope="col"><?= e(t('col.observations')) ?></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($spotSessions as $s): ?>
+                        <?php
+                        $prods = json_decode((string)$s['products_used'], true) ?: [];
+                        $prodLabels = array_map(static fn($k) => $products[$k] ?? $k, $prods);
+                        $totalBoats = (int)$s['boats_fishing'] + (int)$s['boats_leisure'] + (int)$s['boats_sailing'];
+                        $pol = (string)$s['pollution_observed'];
+                        ?>
+                        <tr>
+                            <td class="tnum nowrap"><?= e(fmt_date($s['session_date'])) ?></td>
+                            <td><?= e($s['waterman_name']) ?></td>
+                            <td class="tnum nowrap"><?= e($s['start_time']) ?>–<?= e($s['end_time']) ?> <span class="sub"><?= e(format_duration_hhmm((int)$s['duration_minutes'])) ?></span></td>
+                            <td class="num"><?= e((string)$s['swimmers_count']) ?></td>
+                            <td class="num"><?= e((string)$s['nautical_users_count']) ?></td>
+                            <td class="num"><?= e((string)$totalBoats) ?></td>
+                            <td><?= $prodLabels !== [] ? e(implode(', ', $prodLabels)) : '<span class="sub">' . e(t('none')) . '</span>' ?></td>
+                            <td>
+                                <span class="tag <?= $pol === 'aucune' ? 'tag--ok' : 'tag--warn' ?>"><?= e($pol === 'aucune' ? t('tag.ok') : ($pollution[$pol] ?? $pol)) ?></span>
+                                <?php if (($s['health_symptoms'] ?? 'aucun') !== 'aucun'): ?>
+                                    <span class="symptom"><?= e($symptoms[$s['health_symptoms']] ?? $s['health_symptoms']) ?></span>
+                                <?php endif; ?>
+                                <?php if ($s['notes'] !== ''): ?>
+                                    <span class="note"><?= e($s['notes']) ?></span>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
 </section>

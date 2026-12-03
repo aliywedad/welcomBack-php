@@ -79,8 +79,11 @@ function cardinal_direction(?float $degrees): string
     if ($degrees === null) {
         return 'N/A';
     }
-    $dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
-    $idx = (int)round((($degrees % 360) + 360) % 360 / 45) % 8;
+    $dirs = current_lang() === 'en'
+        ? ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
+        : ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+    $norm = fmod(fmod($degrees, 360.0) + 360.0, 360.0);
+    $idx = (int)round($norm / 45) % 8;
     return $dirs[$idx];
 }
 
@@ -105,25 +108,83 @@ function compute_spot_water_status(array $spotSessions): array
     if ($alerts > 0 || $symptoms > 0) {
         return [
             'level' => 'alert',
-            'label' => 'Vigilance sanitaire',
+            'label' => t('status.alert'),
             'icon' => 'alert-triangle',
-            'detail' => sprintf('%d alerte(s) pollution / %d symptôme(s) signalé(s)', $alerts, $symptoms),
+            'detail' => t('status.alert_detail', ['alerts' => $alerts, 'symptoms' => $symptoms]),
         ];
     }
 
     if ($waste > 0) {
         return [
             'level' => 'watch',
-            'label' => 'Déchets signalés',
+            'label' => t('status.watch'),
             'icon' => 'droplet',
-            'detail' => sprintf('%d observation(s) de macro-déchets récente(s)', $waste),
+            'detail' => t('status.watch_detail', ['n' => $waste]),
         ];
     }
 
     return [
         'level' => 'ok',
-        'label' => 'Eau saine signalée',
+        'label' => t('status.ok'),
         'icon' => 'shield-check',
-        'detail' => 'Aucune anomalie sanitaire récente',
+        'detail' => t('status.ok_detail'),
     ];
+}
+
+
+/**
+ * Number in the current language: "1,3" (fr) or "1.3" (en).
+ */
+function fmt_num(float|int|string|null $value, int $decimals = 1): string
+{
+    return current_lang() === 'en'
+        ? number_format((float)$value, $decimals, '.', ',')
+        : number_format((float)$value, $decimals, ',', "\u{202F}");
+}
+
+/**
+ * Date in the current language, without the intl extension.
+ * fr: "3 déc. 2026" / "jeudi 3 décembre 2026" — en: "3 Dec 2026" / "Thursday 3 December 2026".
+ */
+function fmt_date(string $date, bool $long = false): string
+{
+    $ts = strtotime($date);
+    if ($ts === false) {
+        return $date;
+    }
+    if (current_lang() === 'en') {
+        return date($long ? 'l j F Y' : 'j M Y', $ts);
+    }
+    $months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    $short = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+    $days = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+    $m = (int)date('n', $ts) - 1;
+    if ($long) {
+        return $days[(int)date('w', $ts)] . ' ' . date('j', $ts) . ' ' . $months[$m] . ' ' . date('Y', $ts);
+    }
+    return date('j', $ts) . ' ' . $short[$m] . ' ' . date('Y', $ts);
+}
+
+/**
+ * Small inline SVG compass arrow drawn server-side. $fromDeg is the meteorological
+ * direction the wind/swell comes FROM; the arrow points where it goes.
+ */
+function svg_dir_arrow(float|int|null $fromDeg, string $what): string
+{
+    if ($fromDeg === null) {
+        return '';
+    }
+    $from = fmod(fmod((float)$fromDeg, 360.0) + 360.0, 360.0);
+    $to = fmod($from + 180.0, 360.0);
+    $label = t('dir.label', ['what' => $what, 'dir' => cardinal_direction($from), 'deg' => (int)round($from)]);
+
+    return sprintf(
+        '<svg class="dir" viewBox="0 0 24 24" width="22" height="22" role="img" aria-label="%1$s">'
+        . '<title>%1$s</title>'
+        . '<circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" stroke-opacity=".35"/>'
+        . '<path d="M12 3.5l4.2 8.3h-3v8.7h-2.4v-8.7h-3z" fill="currentColor" transform="rotate(%2$.0f 12 12)"/>'
+        . '</svg>',
+        e($label),
+        $to
+    );
 }
