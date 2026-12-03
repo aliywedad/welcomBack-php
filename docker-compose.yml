@@ -1,0 +1,15 @@
+services:
+  surfrider:
+    build: .
+    image: surfrider-php
+    container_name: surfrider-waterwatch
+    ports:
+      - "8080:8080"
+    environment:
+      SURFRIDER_DATA_DIR: /app/data
+    volumes:
+      - surfrider-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  surfrider-data:

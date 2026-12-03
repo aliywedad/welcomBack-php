@@ -1,0 +1,22 @@
+# --- Base de données & logs runtime (recréés automatiquement au démarrage) ---
+data/*
+!data/.gitkeep
+
+# --- Notes internes d'équipe / outillage (hors livrable) ---
+nuit-26-conversation.md
+design-system/
+
+# --- Secrets & config locale ---
+.env
+.env.*
+*.local.php
+
+# --- Éditeurs & OS ---
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# --- Claude Code (réglages locaux) ---
+.claude/settings.local.json
