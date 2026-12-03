@@ -71,3 +71,63 @@ function render_svg_horizontal_bar_chart(array $rows, string $title, string $uni
         $out
     );
 }
+
+/**
+ * Vertical column chart (e.g. hours per month), drawn as inline <svg> by PHP.
+ * Rows keep their given order; non-zero values are printed above each column.
+ */
+function render_svg_column_chart(array $rows, string $title, string $unitLabel = ''): string
+{
+    if ($rows === [] || max(array_column($rows, 'value')) <= 0) {
+        return '<p class="empty">' . e(t('chart.empty')) . '</p>';
+    }
+
+    $values = array_map('floatval', array_column($rows, 'value'));
+    $maxVal = max($values);
+    $topIndex = array_search($maxVal, $values, true);
+    $colWidth = 46;
+    $barWidth = 28;
+    $plotHeight = 140;
+    $top = 22;
+    $width = count($rows) * $colWidth;
+    $baseline = $top + $plotHeight;
+    $height = $baseline + 26;
+
+    $out = '';
+    foreach (array_values($rows) as $i => $row) {
+        $val = $values[$i];
+        $x = $i * $colWidth + ($colWidth - $barWidth) / 2;
+        $center = $i * $colWidth + $colWidth / 2;
+        if ($val > 0) {
+            $h = max(2.0, ($val / $maxVal) * $plotHeight);
+            $out .= sprintf(
+                '<rect class="chart-bar%s" x="%.1f" y="%.1f" width="%d" height="%.1f"/>'
+                . '<text class="chart-value" x="%.1f" y="%.1f" text-anchor="middle">%s</text>',
+                $i === $topIndex ? ' chart-bar--top' : '',
+                $x,
+                $baseline - $h,
+                $barWidth,
+                $h,
+                $center,
+                $baseline - $h - 6,
+                e(fmt_num($val, $val == floor($val) ? 0 : 1) . ($unitLabel !== '' ? ' ' . $unitLabel : ''))
+            );
+        }
+        $out .= sprintf(
+            '<text class="chart-label" x="%.1f" y="%d" text-anchor="middle">%s</text>',
+            $center,
+            $baseline + 18,
+            e((string)$row['label'])
+        );
+    }
+    $out .= sprintf('<line class="chart-axis" x1="0" y1="%1$d" x2="%2$d" y2="%1$d"/>', $baseline, $width);
+
+    return sprintf(
+        '<svg class="bar-chart" viewBox="0 0 %d %d" role="img" aria-label="%s"><title>%s</title>%s</svg>',
+        $width,
+        $height,
+        e($title),
+        e($title),
+        $out
+    );
+}

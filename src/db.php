@@ -25,6 +25,7 @@ function get_db(): PDO
     $pdo->exec('PRAGMA journal_mode = WAL;');
 
     init_schema($pdo);
+    migrate_schema($pdo);
     seed_initial_data($pdo);
 
     return $pdo;
@@ -44,13 +45,22 @@ function init_schema(PDO $pdo): void
             seabed_type TEXT NOT NULL,
             tide_note TEXT NOT NULL,
             webcam_label TEXT NOT NULL,
+            webcam_url TEXT DEFAULT NULL,
             cached_forecast_json TEXT DEFAULT NULL,
             forecast_updated_at TEXT DEFAULT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            password_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL
         );
 
         CREATE TABLE IF NOT EXISTS sessions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             spot_id INTEGER NOT NULL,
+            user_id INTEGER DEFAULT NULL,
             waterman_name TEXT NOT NULL,
             session_date TEXT NOT NULL,
             start_time TEXT NOT NULL,
@@ -66,12 +76,53 @@ function init_schema(PDO $pdo): void
             health_symptoms TEXT NOT NULL DEFAULT 'aucun',
             notes TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
-            FOREIGN KEY (spot_id) REFERENCES spots(id) ON DELETE CASCADE
+            FOREIGN KEY (spot_id) REFERENCES spots(id) ON DELETE CASCADE,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+        );
+
+        -- Failed logins and sign-ups per (hashed) client address, for throttling.
+        CREATE TABLE IF NOT EXISTS auth_attempts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            client_hash TEXT NOT NULL,
+            attempted_at INTEGER NOT NULL
         );
 
         CREATE INDEX IF NOT EXISTS idx_sessions_spot ON sessions(spot_id);
         CREATE INDEX IF NOT EXISTS idx_sessions_date ON sessions(session_date);
+        CREATE INDEX IF NOT EXISTS idx_auth_attempts ON auth_attempts(client_hash, attempted_at);
     SQL);
+}
+
+/**
+ * Upgrade databases created by earlier versions (e.g. an existing Docker volume).
+ * PRAGMA user_version records the schema version already applied.
+ */
+function migrate_schema(PDO $pdo): void
+{
+    $version = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
+    if ($version >= 1) {
+        return;
+    }
+
+    $columns = static fn(string $table): array => array_column(
+        $pdo->query('PRAGMA table_info(' . $table . ')')->fetchAll(),
+        'name'
+    );
+
+    if (!in_array('user_id', $columns('sessions'), true)) {
+        $pdo->exec('ALTER TABLE sessions ADD COLUMN user_id INTEGER DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL');
+    }
+    if (!in_array('webcam_url', $columns('spots'), true)) {
+        $pdo->exec('ALTER TABLE spots ADD COLUMN webcam_url TEXT DEFAULT NULL');
+    }
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id, session_date)');
+
+    $stmt = $pdo->prepare('UPDATE spots SET webcam_url = :url WHERE slug = :slug AND webcam_url IS NULL');
+    foreach (SPOT_WEBCAMS as $slug => $url) {
+        $stmt->execute([':url' => $url, ':slug' => $slug]);
+    }
+
+    $pdo->exec('PRAGMA user_version = 1');
 }
 
 function seed_initial_data(PDO $pdo): void
@@ -173,10 +224,11 @@ function seed_initial_data(PDO $pdo): void
     ];
 
     $stmt = $pdo->prepare(
-        'INSERT INTO spots (slug, name, city, region, lat, lon, seabed_type, tide_note, webcam_label)
-         VALUES (:slug, :name, :city, :region, :lat, :lon, :seabed_type, :tide_note, :webcam_label)'
+        'INSERT INTO spots (slug, name, city, region, lat, lon, seabed_type, tide_note, webcam_label, webcam_url)
+         VALUES (:slug, :name, :city, :region, :lat, :lon, :seabed_type, :tide_note, :webcam_label, :webcam_url)'
     );
     foreach ($spots as $spot) {
+        $spot['webcam_url'] = SPOT_WEBCAMS[$spot['slug']] ?? null;
         $stmt->execute($spot);
     }
 
@@ -306,19 +358,68 @@ function seed_initial_data(PDO $pdo): void
         ],
     ];
 
+    // Demo surfer account (login "demo" / "surfrider2026") with a year of history,
+    // so the personal logbook, streak and badges can be shown right away.
+    $pdo->prepare('INSERT INTO users (username, password_hash, created_at) VALUES (:u, :h, :c)')->execute([
+        ':u' => 'demo',
+        ':h' => password_hash('surfrider2026', PASSWORD_DEFAULT),
+        ':c' => '2026-01-01T00:00:00Z',
+    ]);
+    $demoId = (int)$pdo->lastInsertId();
+
+    // [date, spot slug, start, end, products, pollution, symptom, notes]
+    $demoLog = [
+        ['2026-01-11', 'lacanau-ocean-central', '09:30', '11:00', [], 'aucune', 'aucun', 'Eau à 11 °C, plage déserte.'],
+        ['2026-02-08', 'hossegor-la-graviere', '10:00', '11:45', [], 'bacterio', 'gastro', 'Trois jours de tempête avant, eau marron.'],
+        ['2026-03-15', 'anglet-chambre-damour', '08:30', '10:00', ['creme_hydratante'], 'dechets', 'aucun', 'Bois flotté et bouteilles après la tempête.'],
+        ['2026-04-19', 'biarritz-cote-des-basques', '17:00', '18:30', ['creme_solaire'], 'aucune', 'aucun', ''],
+        ['2026-05-24', 'la-torche-plomeur', '14:00', '16:00', ['creme_solaire'], 'aucune', 'aucun', ''],
+        ['2026-06-21', 'biarritz-cote-des-basques', '19:00', '20:30', ['creme_solaire', 'parfum_deo'], 'aucune', 'aucun', ''],
+        ['2026-07-14', 'hossegor-la-graviere', '07:30', '09:00', ['creme_solaire'], 'aucune', 'aucun', ''],
+        ['2026-08-16', 'lacanau-ocean-central', '18:00', '19:45', ['creme_solaire'], 'dechets', 'aucun', 'Mégots et emballages au pied du poste de secours.'],
+        ['2026-09-20', 'anglet-chambre-damour', '09:00', '10:30', [], 'aucune', 'aucun', ''],
+        ['2026-10-18', 'hossegor-la-graviere', '08:00', '10:00', [], 'chimique', 'irritation', 'Mousse jaunâtre en bord de plage.'],
+        ['2026-11-08', 'biarritz-cote-des-basques', '10:00', '11:30', [], 'aucune', 'aucun', ''],
+        ['2026-11-15', 'anglet-chambre-damour', '09:00', '10:15', [], 'aucune', 'aucun', ''],
+        ['2026-11-22', 'biarritz-cote-des-basques', '15:00', '16:30', ['creme_hydratante'], 'bacterio', 'otite', 'Session juste après un gros orage.'],
+        ['2026-11-29', 'hossegor-la-graviere', '09:30', '11:00', [], 'aucune', 'aucun', ''],
+        ['2026-12-02', 'biarritz-cote-des-basques', '08:00', '09:15', [], 'aucune', 'aucun', ''],
+    ];
+    foreach ($demoLog as $i => [$date, $slug, $start, $end, $products, $pollution, $symptom, $notes]) {
+        $seedSessions[] = [
+            'spot_id' => $slugToId[$slug],
+            'user_id' => $demoId,
+            'waterman_name' => 'demo',
+            'session_date' => $date,
+            'start_time' => $start,
+            'end_time' => $end,
+            'duration_minutes' => compute_duration_minutes($start, $end),
+            'swimmers_count' => in_array((int)substr($date, 5, 2), BATHING_SEASON_MONTHS, true) ? 20 + $i * 3 : $i % 3,
+            'nautical_users_count' => 6 + ($i * 7) % 19,
+            'boats_fishing' => $i % 3,
+            'boats_leisure' => $i % 2,
+            'boats_sailing' => ($i + 1) % 3,
+            'products_used' => json_encode($products),
+            'pollution_observed' => $pollution,
+            'health_symptoms' => $symptom,
+            'notes' => $notes,
+        ];
+    }
+
     $insert = $pdo->prepare(
         'INSERT INTO sessions (
-            spot_id, waterman_name, session_date, start_time, end_time, duration_minutes,
+            spot_id, user_id, waterman_name, session_date, start_time, end_time, duration_minutes,
             swimmers_count, nautical_users_count, boats_fishing, boats_leisure, boats_sailing,
             products_used, pollution_observed, health_symptoms, notes, created_at
         ) VALUES (
-            :spot_id, :waterman_name, :session_date, :start_time, :end_time, :duration_minutes,
+            :spot_id, :user_id, :waterman_name, :session_date, :start_time, :end_time, :duration_minutes,
             :swimmers_count, :nautical_users_count, :boats_fishing, :boats_leisure, :boats_sailing,
             :products_used, :pollution_observed, :health_symptoms, :notes, :created_at
         )'
     );
 
     foreach ($seedSessions as $s) {
+        $s['user_id'] ??= null;
         $s['created_at'] = $s['session_date'] . 'T' . $s['end_time'] . ':00Z';
         $insert->execute($s);
     }

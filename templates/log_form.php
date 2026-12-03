@@ -23,6 +23,9 @@ $req = '<span class="req" aria-hidden="true">*</span>';
         <p class="kicker"><?= e(t('log.kicker')) ?></p>
         <h1><?= e(t('log.title')) ?></h1>
         <p class="page-intro"><?= e(t('log.intro')) ?></p>
+        <?php if ($repeatOf !== null): ?>
+            <p class="hint hint--box"><?= e(t('log.repeat_note', ['date' => fmt_date($repeatOf['session_date'])])) ?></p>
+        <?php endif; ?>
     </header>
 
     <?php if ($errors !== []): ?>
@@ -30,7 +33,7 @@ $req = '<span class="req" aria-hidden="true">*</span>';
             <h2 id="errors-titre"><?= e(t('log.not_saved')) ?></h2>
             <ul>
                 <?php foreach ($errors as $field => $msg): ?>
-                    <li><?php if ($field === 'csrf'): ?><?= e($msg) ?><?php else: ?><a href="#field-<?= e($field) ?>"><?= e($msg) ?></a><?php endif; ?></li>
+                    <li><?php if ($field === 'csrf' || $field === 'form'): ?><?= e($msg) ?><?php else: ?><a href="#field-<?= e($field) ?>"><?= e($msg) ?></a><?php endif; ?></li>
                 <?php endforeach; ?>
             </ul>
         </div>
@@ -38,6 +41,7 @@ $req = '<span class="req" aria-hidden="true">*</span>';
 
     <form method="POST" action="/log" class="sheet" novalidate>
         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+        <?= honeypot_field() ?>
 
         <fieldset>
             <legend><span class="sheet-num">1</span> <?= e(t('log.s1')) ?></legend>
@@ -57,17 +61,15 @@ $req = '<span class="req" aria-hidden="true">*</span>';
                 </div>
 
                 <div class="field">
-                    <label for="field-waterman_name"><?= e(t('log.name')) ?> <?= $req ?></label>
-                    <input type="text" id="field-waterman_name" name="waterman_name" maxlength="80" required autocomplete="nickname"
-                           value="<?= e((string)$old['waterman_name']) ?>"<?= $invalid('waterman_name') ?>>
-                    <?= $errorMsg('waterman_name') ?>
+                    <span class="field-label"><?= e(t('log.name')) ?></span>
+                    <p class="field-static"><?= e($user['username']) ?> <span class="label-help"><?= e(t('log.name_help')) ?></span></p>
                 </div>
             </div>
 
             <div class="grid-3">
                 <div class="field">
                     <label for="field-session_date"><?= e(t('log.date')) ?> <?= $req ?></label>
-                    <input type="date" id="field-session_date" name="session_date" required
+                    <input type="date" id="field-session_date" name="session_date" required min="2000-01-01" max="<?= e(date('Y-m-d')) ?>"
                            value="<?= e((string)$old['session_date']) ?>"<?= $invalid('session_date') ?>>
                     <?= $errorMsg('session_date') ?>
                 </div>

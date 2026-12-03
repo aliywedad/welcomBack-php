@@ -1,10 +1,14 @@
 <?php
 $active = $activeRoute ?? '';
 $lang = current_lang();
+$me = current_user();
 $navItems = [
     '/' => t('nav.spots'),
     '/dashboard' => t('nav.observatory'),
 ];
+if ($me !== null) {
+    $navItems['/me'] = t('nav.me');
+}
 ?>
 <!DOCTYPE html>
 <html lang="<?= e($lang) ?>">
@@ -47,6 +51,14 @@ $navItems = [
                     <a href="<?= e($href) ?>"<?= $active === $href ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>
                 <?php endforeach; ?>
                 <a href="/log" class="btn btn--primary btn--small"<?= $active === '/log' ? ' aria-current="page"' : '' ?>><?= e(t('nav.log')) ?></a>
+                <?php if ($me !== null): ?>
+                    <form method="POST" action="/logout" class="nav-form">
+                        <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                        <button type="submit" class="nav-link-btn"><?= e(t('nav.logout', ['name' => $me['username']])) ?></button>
+                    </form>
+                <?php else: ?>
+                    <a href="/login"<?= $active === '/login' ? ' aria-current="page"' : '' ?>><?= e(t('nav.login')) ?></a>
+                <?php endif; ?>
             </nav>
         </div>
     </header>

@@ -5,6 +5,8 @@ $products = product_labels();
 $pollution = pollution_labels();
 $symptoms = symptom_labels();
 $lon = (float)$spot['lon'];
+$rain = isset($forecast['rain_48h_mm']) ? (float)$forecast['rain_48h_mm'] : null;
+$tides = upcoming_tides($forecast);
 ?>
 <section class="wrap section spot-page">
     <nav class="crumbs" aria-label="<?= e(t('crumbs')) ?>">
@@ -50,15 +52,55 @@ $lon = (float)$spot['lon'];
                     <dd><?= e(td($spot['seabed_type'])) ?></dd>
                 </div>
                 <div>
+                    <dt><?= e(t('spot.weather')) ?></dt>
+                    <dd>
+                        <?= e(weather_label($forecast['weather_code'] ?? null)) ?><?php if (($forecast['air_temp_c'] ?? null) !== null): ?>, <span class="num"><?= e(fmt_num($forecast['air_temp_c'], 1)) ?>&nbsp;°C</span><?php endif; ?>
+                    </dd>
+                </div>
+                <div>
+                    <dt><?= e(t('spot.rain')) ?></dt>
+                    <dd>
+                        <?php if ($rain === null): ?>
+                            <span class="sub"><?= e(t('spot.unavailable')) ?></span>
+                        <?php else: ?>
+                            <span class="num"><?= e(fmt_num($rain, 1)) ?>&nbsp;mm</span>
+                            <span class="fact-line"><?= e(t($rain >= RAIN_ALERT_MM ? 'spot.rain_alert' : ($rain >= RAIN_WATCH_MM ? 'spot.rain_watch' : 'spot.rain_ok'))) ?></span>
+                        <?php endif; ?>
+                    </dd>
+                </div>
+                <div>
                     <dt><?= e(t('spot.tide')) ?></dt>
-                    <dd><?= e(td($spot['tide_note'])) ?></dd>
+                    <dd>
+                        <?php if ($tides === []): ?>
+                            <span class="sub"><?= e(t('spot.unavailable')) ?></span>
+                        <?php else: ?>
+                            <span class="tide-trend"><?= e(t($tides[0]['type'] === 'high' ? 'tide.rising' : 'tide.falling')) ?></span>
+                            <ul class="tides">
+                                <?php foreach ($tides as $tp): ?>
+                                    <li>
+                                        <span class="tides-type"><?= e(t($tp['type'] === 'high' ? 'tide.high' : 'tide.low')) ?></span>
+                                        <span class="num"><?= e(fmt_tide_time((int)$tp['ts'])) ?></span>
+                                        <span class="sub num"><?= e(($tp['height_m'] >= 0 ? '+' : '−') . fmt_num(abs((float)$tp['height_m']), 1)) ?>&nbsp;m</span>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ul>
+                        <?php endif; ?>
+                        <span class="fact-line"><?= e(t('spot.tide_best', ['note' => td($spot['tide_note'])])) ?></span>
+                    </dd>
                 </div>
                 <div>
                     <dt><?= e(t('spot.webcam')) ?></dt>
-                    <dd><?= e(td($spot['webcam_label'])) ?></dd>
+                    <dd>
+                        <?php if (!empty($spot['webcam_url'])): ?>
+                            <a href="<?= e($spot['webcam_url']) ?>" rel="noopener noreferrer external" target="_blank"><?= e(t('spot.webcam_open')) ?></a>
+                            <span class="sub block"><?= e(td($spot['webcam_label'])) ?> · <?= e(t('spot.webcam_ext')) ?></span>
+                        <?php else: ?>
+                            <?= e(td($spot['webcam_label'])) ?>
+                        <?php endif; ?>
+                    </dd>
                 </div>
             </dl>
-            <p class="footnote"><?= e(t('spot.source', ['state' => $sourceText, 'time' => $forecast['updated_at']])) ?></p>
+            <p class="footnote"><?= e(t('spot.source', ['state' => $sourceText, 'time' => $forecast['updated_at']])) ?> <?= e(t('spot.tide_disclaimer')) ?></p>
         </div>
 
         <aside class="panel panel--<?= e($status['level']) ?>" aria-labelledby="etat-titre">

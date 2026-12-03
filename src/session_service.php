@@ -38,11 +38,11 @@ function fetch_filtered_sessions(PDO $pdo, array $filters): array
         $where[] = 'sp.slug = :spot';
         $params[':spot'] = (string)$filters['spot'];
     }
-    if (!empty($filters['from']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$filters['from'])) {
+    if (!empty($filters['from']) && is_valid_iso_date((string)$filters['from'])) {
         $where[] = 's.session_date >= :from_date';
         $params[':from_date'] = (string)$filters['from'];
     }
-    if (!empty($filters['to']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$filters['to'])) {
+    if (!empty($filters['to']) && is_valid_iso_date((string)$filters['to'])) {
         $where[] = 's.session_date <= :to_date';
         $params[':to_date'] = (string)$filters['to'];
     }
@@ -64,8 +64,18 @@ function fetch_filtered_sessions(PDO $pdo, array $filters): array
     return $stmt->fetchAll();
 }
 
-function validate_and_create_session(PDO $pdo, array $post, array $spotsById): array
+function validate_and_create_session(PDO $pdo, array $post, array $spotsById, array $user): array
 {
+    if (honeypot_tripped($post)) {
+        return ['ok' => false, 'errors' => ['form' => t('err.spam')]];
+    }
+
+    $recent = $pdo->prepare('SELECT COUNT(*) FROM sessions WHERE user_id = :u AND created_at >= :since');
+    $recent->execute([':u' => $user['id'], ':since' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400)]);
+    if ((int)$recent->fetchColumn() >= MAX_SESSIONS_PER_DAY) {
+        return ['ok' => false, 'errors' => ['form' => t('err.rate', ['n' => MAX_SESSIONS_PER_DAY])]];
+    }
+
     $errors = [];
 
     $spotId = filter_var($post['spot_id'] ?? null, FILTER_VALIDATE_INT);
@@ -73,14 +83,12 @@ function validate_and_create_session(PDO $pdo, array $post, array $spotsById): a
         $errors['spot_id'] = t('err.spot');
     }
 
-    $waterman = trim((string)($post['waterman_name'] ?? ''));
-    if ($waterman === '' || mb_strlen($waterman, 'UTF-8') > 80) {
-        $errors['waterman_name'] = t('err.name');
-    }
-
     $sessionDate = trim((string)($post['session_date'] ?? ''));
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $sessionDate)) {
+    $today = date('Y-m-d');
+    if (!is_valid_iso_date($sessionDate) || $sessionDate < '2000-01-01') {
         $errors['session_date'] = t('err.date');
+    } elseif ($sessionDate > $today) {
+        $errors['session_date'] = t('err.date_future');
     }
 
     $startTime = trim((string)($post['start_time'] ?? ''));
@@ -88,6 +96,19 @@ function validate_and_create_session(PDO $pdo, array $post, array $spotsById): a
     $duration = compute_duration_minutes($startTime, $endTime);
     if ($duration === null) {
         $errors['end_time'] = t('err.time');
+    } elseif ($sessionDate === $today && $endTime > date('H:i')) {
+        $errors['end_time'] = t('err.time_future');
+    }
+
+    if (!isset($errors['session_date']) && !isset($errors['end_time'])) {
+        // A surfer cannot be in the water twice at the same time.
+        $overlap = $pdo->prepare(
+            'SELECT 1 FROM sessions WHERE user_id = :u AND session_date = :d AND start_time < :end AND end_time > :start LIMIT 1'
+        );
+        $overlap->execute([':u' => $user['id'], ':d' => $sessionDate, ':start' => $startTime, ':end' => $endTime]);
+        if ($overlap->fetchColumn()) {
+            $errors['end_time'] = t('err.overlap');
+        }
     }
 
     $intFields = [
@@ -141,11 +162,11 @@ function validate_and_create_session(PDO $pdo, array $post, array $spotsById): a
 
     $stmt = $pdo->prepare(
         'INSERT INTO sessions (
-            spot_id, waterman_name, session_date, start_time, end_time, duration_minutes,
+            spot_id, user_id, waterman_name, session_date, start_time, end_time, duration_minutes,
             swimmers_count, nautical_users_count, boats_fishing, boats_leisure, boats_sailing,
             products_used, pollution_observed, health_symptoms, notes, created_at
         ) VALUES (
-            :spot_id, :waterman_name, :session_date, :start_time, :end_time, :duration_minutes,
+            :spot_id, :user_id, :waterman_name, :session_date, :start_time, :end_time, :duration_minutes,
             :swimmers_count, :nautical_users_count, :boats_fishing, :boats_leisure, :boats_sailing,
             :products_used, :pollution_observed, :health_symptoms, :notes, :created_at
         )'
@@ -153,7 +174,8 @@ function validate_and_create_session(PDO $pdo, array $post, array $spotsById): a
 
     $stmt->execute([
         ':spot_id' => $spotId,
-        ':waterman_name' => $waterman,
+        ':user_id' => $user['id'],
+        ':waterman_name' => $user['username'],
         ':session_date' => $sessionDate,
         ':start_time' => $startTime,
         ':end_time' => $endTime,
@@ -245,6 +267,7 @@ function stream_csv_export(array $sessions): void
         'Ville',
         'Spot',
         'Région',
+        'ID surfeur',
         'Waterman',
         'Date',
         'Heure début',
@@ -260,7 +283,7 @@ function stream_csv_export(array $sessions): void
         'Pollution observée',
         'Symptômes signalés',
         'Notes',
-    ], ';');
+    ], ';', '"', '');
 
     foreach ($sessions as $s) {
         $prods = json_decode((string)$s['products_used'], true);
@@ -276,7 +299,8 @@ function stream_csv_export(array $sessions): void
             $s['spot_city'],
             $s['spot_name'],
             $s['spot_region'],
-            $s['waterman_name'],
+            $s['user_id'] ?? '',
+            csv_safe((string)$s['waterman_name']),
             $s['session_date'],
             $s['start_time'],
             $s['end_time'],
@@ -290,9 +314,160 @@ function stream_csv_export(array $sessions): void
             implode(', ', $prodNames),
             POLLUTION_LEVELS[$s['pollution_observed']] ?? $s['pollution_observed'],
             HEALTH_SYMPTOMS[$s['health_symptoms']] ?? $s['health_symptoms'],
-            $s['notes'],
-        ], ';');
+            csv_safe((string)$s['notes']),
+        ], ';', '"', '');
     }
 
     fclose($out);
+}
+
+/**
+ * Neutralise spreadsheet formulas (CSV injection): a cell starting with = + - @ or a
+ * control character is prefixed with an apostrophe so Excel/LibreOffice show it as text.
+ */
+function csv_safe(string $value): string
+{
+    return preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
+}
+
+function fetch_user_sessions(PDO $pdo, int $userId): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT s.*, sp.slug AS spot_slug, sp.name AS spot_name, sp.city AS spot_city
+         FROM sessions s INNER JOIN spots sp ON sp.id = s.spot_id
+         WHERE s.user_id = :u
+         ORDER BY s.session_date DESC, s.start_time DESC, s.id DESC'
+    );
+    $stmt->execute([':u' => $userId]);
+    return $stmt->fetchAll();
+}
+
+function fetch_user_session(PDO $pdo, int $userId, int $sessionId): ?array
+{
+    $stmt = $pdo->prepare('SELECT * FROM sessions WHERE id = :id AND user_id = :u');
+    $stmt->execute([':id' => $sessionId, ':u' => $userId]);
+    return $stmt->fetch() ?: null;
+}
+
+function delete_user_session(PDO $pdo, int $userId, int $sessionId): bool
+{
+    $stmt = $pdo->prepare('DELETE FROM sessions WHERE id = :id AND user_id = :u');
+    $stmt->execute([':id' => $sessionId, ':u' => $userId]);
+    return $stmt->rowCount() === 1;
+}
+
+/**
+ * Personal logbook figures for one surfer. $sessions are newest first.
+ */
+function build_surfer_stats(array $sessions): array
+{
+    $totalMinutes = 0;
+    $spots = [];
+    $offSeason = 0;
+    $reports = 0;
+    $weeks = [];
+    $months = [];
+
+    foreach ($sessions as $s) {
+        $minutes = (int)$s['duration_minutes'];
+        $totalMinutes += $minutes;
+        $spotLabel = $s['spot_name'];
+        $spots[$spotLabel] = ($spots[$spotLabel] ?? 0) + 1;
+
+        $ts = strtotime($s['session_date']);
+        if (!in_array((int)date('n', $ts), BATHING_SEASON_MONTHS, true)) {
+            $offSeason++;
+        }
+        if ($s['pollution_observed'] !== 'aucune' || $s['health_symptoms'] !== 'aucun') {
+            $reports++;
+        }
+        $weeks[date('o-W', $ts)] = true;
+        $monthKey = substr($s['session_date'], 0, 7);
+        $months[$monthKey] = ($months[$monthKey] ?? 0) + $minutes;
+    }
+
+    // Weekly streak: consecutive ISO weeks with at least one session. The current
+    // week may still be empty without breaking the streak.
+    $monday = strtotime('monday this week');
+    $cursor = isset($weeks[date('o-W', $monday)]) ? $monday : strtotime('-1 week', $monday);
+    $currentStreak = 0;
+    while (isset($weeks[date('o-W', $cursor)])) {
+        $currentStreak++;
+        $cursor = strtotime('-1 week', $cursor);
+    }
+
+    $bestStreak = 0;
+    $run = 0;
+    $previous = null;
+    $weekKeys = array_keys($weeks);
+    usort($weekKeys, static fn(string $a, string $b): int => strcmp($a, $b));
+    foreach ($weekKeys as $key) {
+        [$y, $w] = array_map('intval', explode('-', $key));
+        $mondayTs = (new DateTimeImmutable())->setISODate($y, $w)->setTime(0, 0)->getTimestamp();
+        $run = ($previous !== null && date('o-W', strtotime('-1 week', $mondayTs)) === $previous) ? $run + 1 : 1;
+        $bestStreak = max($bestStreak, $run);
+        $previous = $key;
+    }
+
+    arsort($spots);
+
+    // Hours per month over the last 12 months, oldest first.
+    $monthly = [];
+    $first = new DateTimeImmutable('first day of this month');
+    for ($i = 11; $i >= 0; $i--) {
+        $m = $first->modify("-{$i} months");
+        $monthly[] = [
+            'label' => month_short_label((int)$m->format('n')),
+            'value' => round(($months[$m->format('Y-m')] ?? 0) / 60, 1),
+        ];
+    }
+
+    return [
+        'sessions' => count($sessions),
+        'total_minutes' => $totalMinutes,
+        'avg_minutes' => $sessions === [] ? 0 : intdiv($totalMinutes, count($sessions)),
+        'spot_count' => count($spots),
+        'favourite_spot' => array_key_first($spots),
+        'off_season' => $offSeason,
+        'reports' => $reports,
+        'current_streak' => $currentStreak,
+        'best_streak' => $bestStreak,
+        'monthly' => $monthly,
+        'last_session_date' => $sessions[0]['session_date'] ?? null,
+    ];
+}
+
+/**
+ * Badges unlocked by logging sessions. Each entry: key, icon, target, progress, earned.
+ */
+function build_surfer_badges(array $stats): array
+{
+    $rules = [
+        'first' => ['icon' => 'check-circle', 'target' => 1, 'value' => $stats['sessions']],
+        'regular' => ['icon' => 'bar-chart', 'target' => 10, 'value' => $stats['sessions']],
+        'hours' => ['icon' => 'clock', 'target' => 10, 'value' => intdiv($stats['total_minutes'], 60)],
+        'explorer' => ['icon' => 'map-pin', 'target' => 3, 'value' => $stats['spot_count']],
+        'winter' => ['icon' => 'thermometer', 'target' => 5, 'value' => $stats['off_season']],
+        'streak' => ['icon' => 'refresh', 'target' => 4, 'value' => $stats['best_streak']],
+        'lookout' => ['icon' => 'alert-triangle', 'target' => 1, 'value' => $stats['reports']],
+    ];
+
+    $badges = [];
+    foreach ($rules as $key => $rule) {
+        $badges[] = [
+            'key' => $key,
+            'icon' => $rule['icon'],
+            'target' => $rule['target'],
+            'progress' => min($rule['value'], $rule['target']),
+            'earned' => $rule['value'] >= $rule['target'],
+        ];
+    }
+    return $badges;
+}
+
+/** Keys of the badges a surfer has earned. */
+function earned_badge_keys(PDO $pdo, int $userId): array
+{
+    $badges = build_surfer_badges(build_surfer_stats(fetch_user_sessions($pdo, $userId)));
+    return array_column(array_filter($badges, static fn(array $b): bool => $b['earned']), 'key');
 }

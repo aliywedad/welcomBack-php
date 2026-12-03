@@ -21,6 +21,11 @@ $pollution = pollution_labels();
         <p class="lead-actions">
             <a href="/log" class="btn btn--primary"><?= e(t('home.cta')) ?></a>
             <a href="/dashboard" class="link-arrow"><?= e(t('home.see_obs')) ?></a>
+            <?php if (current_user() === null): ?>
+                <a href="/register" class="link-arrow"><?= e(t('home.join')) ?></a>
+            <?php else: ?>
+                <a href="/me" class="link-arrow"><?= e(t('nav.me')) ?></a>
+            <?php endif; ?>
         </p>
     </div>
 
@@ -60,6 +65,8 @@ $pollution = pollution_labels();
                 <th scope="col"><?= e(t('col.swell')) ?></th>
                 <th scope="col"><?= e(t('col.wind')) ?></th>
                 <th scope="col"><?= e(t('col.water')) ?></th>
+                <th scope="col"><?= e(t('col.tide')) ?></th>
+                <th scope="col"><?= e(t('col.rain')) ?></th>
                 <th scope="col"><?= e(t('col.reports')) ?></th>
                 <th scope="col"><?= e(t('col.flags')) ?></th>
             </tr>
@@ -86,6 +93,9 @@ $pollution = pollution_labels();
                         <span><?= e((string)$fc['wind_speed_kmh']) ?>&nbsp;km/h <span class="sub"><?= e(cardinal_direction((float)$fc['wind_direction_deg'])) ?></span></span>
                     </td>
                     <td data-label="<?= e(t('col.water')) ?>" class="num"><?= e(fmt_num($fc['water_temp_c'], 1)) ?>&nbsp;°C</td>
+                    <?php $tideLabel = next_tide_label($fc); ?>
+                    <td data-label="<?= e(t('col.tide')) ?>" class="num nowrap"><?= $tideLabel !== null ? e($tideLabel) : '<span class="sub">—</span>' ?></td>
+                    <td data-label="<?= e(t('col.rain')) ?>" class="num nowrap"><?= isset($fc['rain_48h_mm']) ? e(fmt_num($fc['rain_48h_mm'], 1)) . '&nbsp;mm' : '<span class="sub">—</span>' ?></td>
                     <td data-label="<?= e(t('col.reports')) ?>" class="num"><?= e((string)$card['session_count']) ?></td>
                     <td data-label="<?= e(t('col.flags')) ?>">
                         <span class="state state--<?= e($st['level']) ?>"><?= e($st['label']) ?></span>

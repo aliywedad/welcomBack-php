@@ -87,7 +87,11 @@ function cardinal_direction(?float $degrees): string
     return $dirs[$idx];
 }
 
-function compute_spot_water_status(array $spotSessions): array
+/**
+ * Water-quality indicator for a spot, combining the latest surfer reports with
+ * the rain of the last 48 h (runoff and sewage overflows follow heavy rain).
+ */
+function compute_spot_water_status(array $spotSessions, ?float $rain48h = null): array
 {
     $alerts = 0;
     $waste = 0;
@@ -105,30 +109,99 @@ function compute_spot_water_status(array $spotSessions): array
         }
     }
 
+    $rank = ['ok' => 0, 'watch' => 1, 'alert' => 2];
+    $level = 'ok';
+    $label = t('status.ok');
+    $details = [];
+
     if ($alerts > 0 || $symptoms > 0) {
-        return [
-            'level' => 'alert',
-            'label' => t('status.alert'),
-            'icon' => 'alert-triangle',
-            'detail' => t('status.alert_detail', ['alerts' => $alerts, 'symptoms' => $symptoms]),
-        ];
+        $level = 'alert';
+        $label = t('status.alert');
+        $details[] = t('status.alert_detail', ['alerts' => $alerts, 'symptoms' => $symptoms]);
+    } elseif ($waste > 0) {
+        $level = 'watch';
+        $label = t('status.watch');
+        $details[] = t('status.watch_detail', ['n' => $waste]);
     }
 
-    if ($waste > 0) {
-        return [
-            'level' => 'watch',
-            'label' => t('status.watch'),
-            'icon' => 'droplet',
-            'detail' => t('status.watch_detail', ['n' => $waste]),
-        ];
+    if ($rain48h !== null && $rain48h >= RAIN_WATCH_MM) {
+        $rainLevel = $rain48h >= RAIN_ALERT_MM ? 'alert' : 'watch';
+        $details[] = t('status.rain_detail', ['mm' => fmt_num($rain48h, 0)]);
+        if ($rank[$rainLevel] > $rank[$level]) {
+            $level = $rainLevel;
+            $label = t($rainLevel === 'alert' ? 'status.rain_alert' : 'status.rain_watch');
+        }
     }
 
-    return [
-        'level' => 'ok',
-        'label' => t('status.ok'),
-        'icon' => 'shield-check',
-        'detail' => t('status.ok_detail'),
-    ];
+    if ($details === []) {
+        $details[] = t('status.ok_detail');
+    }
+
+    return ['level' => $level, 'label' => $label, 'detail' => implode('. ', $details)];
+}
+
+function is_valid_iso_date(string $date): bool
+{
+    return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $m) === 1
+        && checkdate((int)$m[2], (int)$m[3], (int)$m[1]);
+}
+
+/** Short month name for chart axes: "janv." / "Jan". */
+function month_short_label(int $month): string
+{
+    $fr = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+    $en = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return (current_lang() === 'en' ? $en : $fr)[$month - 1];
+}
+
+/** Plain-language sky for a WMO weather code returned by Open-Meteo. */
+function weather_label(?int $code): string
+{
+    if ($code === null) {
+        return t('wx.unknown');
+    }
+    $key = match (true) {
+        $code === 0 => 'clear',
+        $code <= 3 => 'cloudy',
+        $code <= 48 => 'fog',
+        $code <= 57 => 'drizzle',
+        $code <= 67 => 'rain',
+        $code <= 77 => 'snow',
+        $code <= 82 => 'showers',
+        $code <= 86 => 'snow',
+        default => 'storm',
+    };
+    return t('wx.' . $key);
+}
+
+/** "14:32" today, "demain 02:10" / "tomorrow 02:10" otherwise. */
+function fmt_tide_time(int $ts): string
+{
+    $time = date('H:i', $ts);
+    if (date('Y-m-d', $ts) === date('Y-m-d')) {
+        return $time;
+    }
+    return t('tide.tomorrow', ['time' => $time]);
+}
+
+/** Tide turning points still ahead (cached forecasts can be up to 30 min old). */
+function upcoming_tides(array $forecast): array
+{
+    $now = time();
+    return array_values(array_filter(
+        is_array($forecast['tides'] ?? null) ? $forecast['tides'] : [],
+        static fn(array $p): bool => (int)$p['ts'] >= $now
+    ));
+}
+
+/** Next tide turning point as "PM 14:32" / "HW 14:32", or null without tide data. */
+function next_tide_label(array $forecast): ?string
+{
+    $next = upcoming_tides($forecast)[0] ?? null;
+    if ($next === null) {
+        return null;
+    }
+    return t($next['type'] === 'high' ? 'tide.high_short' : 'tide.low_short') . ' ' . fmt_tide_time((int)$next['ts']);
 }
 
 
