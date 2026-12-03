@@ -14,7 +14,7 @@ $navItems = [
     <meta name="color-scheme" content="light">
     <title><?= e($pageTitle ?? APP_NAME) ?></title>
     <meta name="description" content="<?= e(t('meta.description')) ?>">
-    <link rel="stylesheet" href="/assets/style.css">
+    <link rel="stylesheet" href="/assets/style.css?v=<?= e((string)@filemtime(ROOT_DIR . '/public/assets/style.css')) ?>">
 </head>
 <body>
     <a class="skip-link" href="#contenu"><?= e(t('skip')) ?></a>
