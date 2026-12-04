@@ -149,7 +149,7 @@ $total = max(1, (int)$analytics['total_sessions']);
         <p class="empty"><?= e(t('dash.none')) ?> <a href="/dashboard"><?= e(t('dash.show_all')) ?></a>.</p>
     <?php else: ?>
         <div class="table-scroll" tabindex="0" role="region" aria-label="<?= e(t('dash.list_label')) ?>">
-            <table class="data">
+            <table class="data data--cards">
                 <thead>
                     <tr>
                         <th scope="col"><?= e(t('col.date')) ?></th>
@@ -171,18 +171,18 @@ $total = max(1, (int)$analytics['total_sessions']);
                         $pol = (string)$s['pollution_observed'];
                         ?>
                         <tr>
-                            <td class="tnum nowrap"><?= e(fmt_date($s['session_date'])) ?></td>
-                            <td>
+                            <td data-label="<?= e(t('col.date')) ?>" class="tnum nowrap"><?= e(fmt_date($s['session_date'])) ?></td>
+                            <td data-label="<?= e(t('col.spot')) ?>" class="cell-wide">
                                 <a href="/spot?slug=<?= e(urlencode($s['spot_slug'])) ?>"><?= e($s['spot_name']) ?></a>
                                 <span class="sub block"><?= e($s['spot_city']) ?></span>
                             </td>
-                            <td><?= e($s['waterman_name']) ?></td>
-                            <td class="tnum nowrap"><?= e($s['start_time']) ?>–<?= e($s['end_time']) ?> <span class="sub block"><?= e(format_duration_hhmm((int)$s['duration_minutes'])) ?></span></td>
-                            <td class="num"><?= e((string)$s['swimmers_count']) ?></td>
-                            <td class="num"><?= e((string)$s['nautical_users_count']) ?></td>
-                            <td class="num nowrap"><?= e((string)$s['boats_fishing']) ?>/<?= e((string)$s['boats_leisure']) ?>/<?= e((string)$s['boats_sailing']) ?></td>
-                            <td><?= $prodLabels !== [] ? e(implode(', ', $prodLabels)) : '<span class="sub">' . e(t('none')) . '</span>' ?></td>
-                            <td>
+                            <td data-label="<?= e(t('col.surfer')) ?>"><?= e($s['waterman_name']) ?></td>
+                            <td data-label="<?= e(t('col.in_water')) ?>" class="tnum nowrap"><?= e($s['start_time']) ?>–<?= e($s['end_time']) ?> <span class="sub block"><?= e(format_duration_hhmm((int)$s['duration_minutes'])) ?></span></td>
+                            <td data-label="<?= e(t('col.swimmers')) ?>" class="num"><?= e((string)$s['swimmers_count']) ?></td>
+                            <td data-label="<?= e(t('col.nautical')) ?>" class="num"><?= e((string)$s['nautical_users_count']) ?></td>
+                            <td data-label="<?= e(t('col.boats_detail')) ?>" class="num nowrap"><?= e((string)$s['boats_fishing']) ?>/<?= e((string)$s['boats_leisure']) ?>/<?= e((string)$s['boats_sailing']) ?></td>
+                            <td data-label="<?= e(t('col.products')) ?>" class="cell-wide"><?= $prodLabels !== [] ? e(implode(', ', $prodLabels)) : '<span class="sub">' . e(t('none')) . '</span>' ?></td>
+                            <td data-label="<?= e(t('col.observations')) ?>" class="cell-wide">
                                 <span class="tag <?= $pol === 'aucune' ? 'tag--ok' : 'tag--warn' ?>"><?= e($pol === 'aucune' ? t('tag.ok') : ($pollution[$pol] ?? $pol)) ?></span>
                                 <?php if (($s['health_symptoms'] ?? 'aucun') !== 'aucun'): ?>
                                     <span class="symptom"><?= e($symptoms[$s['health_symptoms']] ?? $s['health_symptoms']) ?></span>

@@ -7,6 +7,10 @@ services:
       - "8080:8080"
     environment:
       SURFRIDER_DATA_DIR: /app/data
+      # Optional first admin, created at start-up only if no admin exists yet.
+      # Set them in a .env file next to this one (never commit real passwords).
+      SURFRIDER_ADMIN_USER: ${SURFRIDER_ADMIN_USER:-}
+      SURFRIDER_ADMIN_PASSWORD: ${SURFRIDER_ADMIN_PASSWORD:-}
     volumes:
       - surfrider-data:/app/data
     restart: unless-stopped

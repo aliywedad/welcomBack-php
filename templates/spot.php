@@ -127,7 +127,7 @@ $tides = upcoming_tides($forecast);
         <p class="empty"><?= e(t('spot.none')) ?> <a href="/log?spot=<?= e(urlencode($spot['slug'])) ?>"><?= e(t('spot.be_first')) ?></a>.</p>
     <?php else: ?>
         <div class="table-scroll" tabindex="0" role="region" aria-label="<?= e(t('spot.reports_title')) ?>">
-            <table class="data">
+            <table class="data data--cards">
                 <thead>
                     <tr>
                         <th scope="col"><?= e(t('col.date')) ?></th>
@@ -149,14 +149,14 @@ $tides = upcoming_tides($forecast);
                         $pol = (string)$s['pollution_observed'];
                         ?>
                         <tr>
-                            <td class="tnum nowrap"><?= e(fmt_date($s['session_date'])) ?></td>
-                            <td><?= e($s['waterman_name']) ?></td>
-                            <td class="tnum nowrap"><?= e($s['start_time']) ?>–<?= e($s['end_time']) ?> <span class="sub"><?= e(format_duration_hhmm((int)$s['duration_minutes'])) ?></span></td>
-                            <td class="num"><?= e((string)$s['swimmers_count']) ?></td>
-                            <td class="num"><?= e((string)$s['nautical_users_count']) ?></td>
-                            <td class="num"><?= e((string)$totalBoats) ?></td>
-                            <td><?= $prodLabels !== [] ? e(implode(', ', $prodLabels)) : '<span class="sub">' . e(t('none')) . '</span>' ?></td>
-                            <td>
+                            <td data-label="<?= e(t('col.date')) ?>" class="tnum nowrap"><?= e(fmt_date($s['session_date'])) ?></td>
+                            <td data-label="<?= e(t('col.surfer')) ?>"><?= e($s['waterman_name']) ?></td>
+                            <td data-label="<?= e(t('col.in_water')) ?>" class="tnum nowrap"><?= e($s['start_time']) ?>–<?= e($s['end_time']) ?> <span class="sub"><?= e(format_duration_hhmm((int)$s['duration_minutes'])) ?></span></td>
+                            <td data-label="<?= e(t('col.swimmers')) ?>" class="num"><?= e((string)$s['swimmers_count']) ?></td>
+                            <td data-label="<?= e(t('col.nautical')) ?>" class="num"><?= e((string)$s['nautical_users_count']) ?></td>
+                            <td data-label="<?= e(t('col.boats')) ?>" class="num"><?= e((string)$totalBoats) ?></td>
+                            <td data-label="<?= e(t('col.products')) ?>" class="cell-wide"><?= $prodLabels !== [] ? e(implode(', ', $prodLabels)) : '<span class="sub">' . e(t('none')) . '</span>' ?></td>
+                            <td data-label="<?= e(t('col.observations')) ?>" class="cell-wide">
                                 <span class="tag <?= $pol === 'aucune' ? 'tag--ok' : 'tag--warn' ?>"><?= e($pol === 'aucune' ? t('tag.ok') : ($pollution[$pol] ?? $pol)) ?></span>
                                 <?php if (($s['health_symptoms'] ?? 'aucun') !== 'aucun'): ?>
                                     <span class="symptom"><?= e($symptoms[$s['health_symptoms']] ?? $s['health_symptoms']) ?></span>

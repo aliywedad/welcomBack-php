@@ -4,12 +4,17 @@ $flagged = count(array_filter($spotCards, static fn(array $c): bool => $c['statu
 $lastUpdate = $spotCards[0]['forecast']['updated_at'] ?? null;
 $hasEstimate = (bool)array_filter($spotCards, static fn(array $c): bool => ($c['forecast']['source'] ?? '') === 'fallback');
 $pollution = pollution_labels();
+$levelCounts = ['ok' => 0, 'watch' => 0, 'alert' => 0];
+foreach ($spotCards as $c) {
+    $levelCounts[$c['status']['level']] = ($levelCounts[$c['status']['level']] ?? 0) + 1;
+}
 ?>
 
-<section class="lead wrap">
+<section class="hero" aria-labelledby="hero-titre">
+<div class="wrap lead">
     <div class="lead-text">
-        <p class="kicker"><?= e(t('home.kicker')) ?></p>
-        <h1><?= e(t('home.title')) ?></h1>
+        <p class="kicker"><?= e(t('home.bulletin', ['date' => fmt_date(date('Y-m-d'), true)])) ?></p>
+        <h1 id="hero-titre"><?= e(t('home.title')) ?></h1>
         <p class="lead-intro">
             <?php if ($flagged > 0): ?>
                 <strong><?= e(t('home.flagged', ['total' => $spotTotal, 'n' => $flagged])) ?></strong>
@@ -29,7 +34,21 @@ $pollution = pollution_labels();
         </p>
     </div>
 
-    <dl class="ledger" aria-label="<?= e(t('home.ledger')) ?>">
+    <aside class="status-panel" aria-labelledby="status-titre">
+        <h2 id="status-titre" class="status-title"><?= e(t('home.status_title')) ?></h2>
+        <div class="status-bar" aria-hidden="true">
+            <?php foreach (['ok', 'watch', 'alert'] as $lvl): ?>
+                <?php if ($levelCounts[$lvl] > 0): ?>
+                    <span class="status-seg status-seg--<?= e($lvl) ?>" style="flex: <?= e((string)$levelCounts[$lvl]) ?>"></span>
+                <?php endif; ?>
+            <?php endforeach; ?>
+        </div>
+        <ul class="status-legend">
+            <?php foreach (['ok', 'watch', 'alert'] as $lvl): ?>
+                <li class="status-key status-key--<?= e($lvl) ?>"><span class="num"><?= e((string)$levelCounts[$lvl]) ?></span> <?= e(t('status.' . $lvl)) ?></li>
+            <?php endforeach; ?>
+        </ul>
+        <dl class="ledger" aria-label="<?= e(t('home.ledger')) ?>">
         <div>
             <dt><?= e(t('stat.reports')) ?></dt>
             <dd class="num"><?= e((string)$analytics['total_sessions']) ?></dd>
@@ -47,6 +66,8 @@ $pollution = pollution_labels();
             <dd class="num"><?= e((string)$analytics['symptom_cases']) ?></dd>
         </div>
     </dl>
+    </aside>
+</div>
 </section>
 
 <section class="section wrap" aria-labelledby="spots-titre">
@@ -86,7 +107,7 @@ $pollution = pollution_labels();
                     </th>
                     <td data-label="<?= e(t('col.swell')) ?>" class="num">
                         <?= e(fmt_num($fc['wave_height_m'], 1)) ?>&nbsp;m
-                        <span class="sub"><?= e((string)$fc['wave_period_s']) ?>&nbsp;s</span><?php if ($isEstimate): ?><span class="estimate" title="<?= e(t('home.estimate_title')) ?>">*</span><?php endif; ?>
+                        <span class="sub"><?= e((string)$fc['wave_period_s']) ?>&nbsp;s</span><span class="swell" aria-hidden="true"><span style="--h: <?= e(number_format(min(1.0, max(0.04, (float)$fc['wave_height_m'] / 3)), 2, '.', '')) ?>"></span></span><?php if ($isEstimate): ?><span class="estimate" title="<?= e(t('home.estimate_title')) ?>">*</span><?php endif; ?>
                     </td>
                     <td data-label="<?= e(t('col.wind')) ?>" class="num cell-wind">
                         <?= svg_dir_arrow($fc['wind_direction_deg'] ?? null, t('dir.wind')) ?>

@@ -26,6 +26,7 @@ function get_db(): PDO
 
     init_schema($pdo);
     migrate_schema($pdo);
+    migrate_schema_v2($pdo);
     seed_initial_data($pdo);
 
     return $pdo;
@@ -54,6 +55,7 @@ function init_schema(PDO $pdo): void
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT NOT NULL UNIQUE COLLATE NOCASE,
             password_hash TEXT NOT NULL,
+            is_admin INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL
         );
 
@@ -76,6 +78,8 @@ function init_schema(PDO $pdo): void
             health_symptoms TEXT NOT NULL DEFAULT 'aucun',
             notes TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
+            alert_handled_at TEXT DEFAULT NULL,
+            alert_handled_by INTEGER DEFAULT NULL,
             FOREIGN KEY (spot_id) REFERENCES spots(id) ON DELETE CASCADE,
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
         );
@@ -123,6 +127,33 @@ function migrate_schema(PDO $pdo): void
     }
 
     $pdo->exec('PRAGMA user_version = 1');
+}
+
+/**
+ * v2: admin role + alert follow-up. A report with pollution or a symptom is an alert
+ * for the admins until one of them marks it handled.
+ */
+function migrate_schema_v2(PDO $pdo): void
+{
+    if ((int)$pdo->query('PRAGMA user_version')->fetchColumn() >= 2) {
+        return;
+    }
+    $columns = static fn(string $table): array => array_column(
+        $pdo->query('PRAGMA table_info(' . $table . ')')->fetchAll(),
+        'name'
+    );
+    if (!in_array('is_admin', $columns('users'), true)) {
+        $pdo->exec('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0');
+    }
+    $sessionCols = $columns('sessions');
+    if (!in_array('alert_handled_at', $sessionCols, true)) {
+        $pdo->exec('ALTER TABLE sessions ADD COLUMN alert_handled_at TEXT DEFAULT NULL');
+    }
+    if (!in_array('alert_handled_by', $sessionCols, true)) {
+        $pdo->exec('ALTER TABLE sessions ADD COLUMN alert_handled_by INTEGER DEFAULT NULL');
+    }
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_sessions_alert ON sessions(alert_handled_at, pollution_observed)');
+    $pdo->exec('PRAGMA user_version = 2');
 }
 
 function seed_initial_data(PDO $pdo): void

@@ -1,0 +1,10 @@
+# Apache (shared hosting such as alwaysdata): send every URL that is not a real file
+# to the PHP front controller. No PHP framework involved, just the web server.
+DirectoryIndex index.php
+FallbackResource /index.php
+Options -Indexes
+
+# Never serve hidden files (.git, .env, ...)
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>

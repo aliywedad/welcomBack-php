@@ -25,6 +25,9 @@ function svg_icon(string $name, string $class = 'icon', string $label = ''): str
         'droplet' => '<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>',
         'filter' => '<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>',
         'arrow-right' => '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+        'user' => '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
+        'log-in' => '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/>',
+        'log-out' => '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
         'refresh' => '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/>',
     ];
 
@@ -43,4 +46,47 @@ function svg_icon(string $name, string $class = 'icon', string $label = ''): str
         $aria,
         $body
     );
+}
+
+/**
+ * Seamless periodic wave path (cubic curves) spanning $width user units,
+ * closed down to $height. The pattern repeats every $period units, so a
+ * translateX of -1440 loops without a visible seam.
+ */
+function wave_path(float $base, float $amp, float $period, float $width = 2880, float $height = 80): string
+{
+    $q = $period / 4;
+    $d = sprintf('M0 %.1f C%.1f %.1f %.1f %.1f %.1f %.1f', $base, $q, $base - $amp, 3 * $q, $base + $amp, $period, $base);
+    for ($x = $period; $x < $width; $x += $period) {
+        $d .= sprintf(' S%.1f %.1f %.1f %.1f', $x + 3 * $q, $base + $amp, $x + $period, $base);
+    }
+    return $d . sprintf(' L%.1f %.1f L0 %.1f Z', $width, $height, $height);
+}
+
+/**
+ * Layered ocean edge drawn by PHP: two drifting swells behind a still front wave.
+ * 'down' = deep water above, page below. 'up' = page above, sea floor (footer) below.
+ * Motion is pure CSS and switched off for prefers-reduced-motion.
+ */
+function svg_wave_edge(string $variant = 'down'): string
+{
+    $variant = $variant === 'up' ? 'up' : 'down';
+    return '<svg class="wave-edge wave-edge--' . $variant . '" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true" focusable="false">'
+        . '<path class="w-back" d="' . wave_path(28, 16, 720) . '"/>'
+        . '<path class="w-mid" d="' . wave_path(44, 13, 480) . '"/>'
+        . '<path class="w-front" d="' . wave_path(60, 10, 360) . '"/>'
+        . '</svg>';
+}
+
+/**
+ * Bathymetric contour lines (decorative): one irregular loop drawn at several depths.
+ */
+function svg_contours(): string
+{
+    $loop = 'M0 -100C56 -98 104 -54 98 4C92 62 46 104 -10 99C-68 94 -105 44 -97 -11C-89 -64 -52 -102 0 -100Z';
+    $rings = '';
+    foreach ([0.3, 0.55, 0.8, 1.05, 1.3, 1.55, 1.8, 2.05, 2.3] as $i => $s) {
+        $rings .= sprintf('<path d="%s" transform="rotate(%d) scale(%.2f %.2f)"/>', $loop, $i * 7, $s * 1.15, $s);
+    }
+    return '<svg class="contours" viewBox="-300 -260 600 520" aria-hidden="true" focusable="false"><g>' . $rings . '</g></svg>';
 }

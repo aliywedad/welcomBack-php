@@ -2,13 +2,29 @@
 $active = $activeRoute ?? '';
 $lang = current_lang();
 $me = current_user();
+// Admins see how many litter / pollution alerts are waiting, on every page.
+$adminAlerts = is_admin($me) ? count_new_alerts(get_db()) : null;
+
+// One list feeds both navigations: top app bar (wide screens) and bottom bar (phones).
 $navItems = [
-    '/' => t('nav.spots'),
-    '/dashboard' => t('nav.observatory'),
+    ['href' => '/', 'label' => t('nav.spots'), 'icon' => 'waves'],
+    ['href' => '/dashboard', 'label' => t('nav.observatory'), 'icon' => 'bar-chart'],
+    ['href' => '/log', 'label' => t('nav.log_short'), 'icon' => 'plus-circle', 'mobileOnly' => true],
 ];
-if ($me !== null) {
-    $navItems['/me'] = t('nav.me');
+$navItems[] = $me !== null
+    ? ['href' => '/me', 'label' => t('nav.me'), 'icon' => 'user']
+    : ['href' => '/login', 'label' => t('nav.login'), 'icon' => 'log-in', 'mobileOnly' => true];
+if ($adminAlerts !== null) {
+    $navItems[] = ['href' => '/admin', 'label' => t('nav.admin'), 'icon' => 'shield-check', 'badge' => $adminAlerts];
 }
+$current = static fn(string $href): string => $active === $href ? ' aria-current="page"' : '';
+$badge = static function (array $item): string {
+    if (($item['badge'] ?? 0) < 1) {
+        return '';
+    }
+    $n = (int)$item['badge'];
+    return '<span class="badge-count">' . e((string)$n) . '<span class="visually-hidden"> — ' . e(t('nav.admin_alerts', ['n' => $n])) . '</span></span>';
+};
 ?>
 <!DOCTYPE html>
 <html lang="<?= e($lang) ?>">
@@ -16,6 +32,7 @@ if ($me !== null) {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#F4FBFA">
     <title><?= e($pageTitle ?? APP_NAME) ?></title>
     <meta name="description" content="<?= e(t('meta.description')) ?>">
     <link rel="stylesheet" href="/assets/style.css?v=<?= e((string)@filemtime(ROOT_DIR . '/public/assets/style.css')) ?>">
@@ -23,43 +40,41 @@ if ($me !== null) {
 <body>
     <a class="skip-link" href="#contenu"><?= e(t('skip')) ?></a>
 
-    <header class="masthead">
-        <div class="wrap masthead-top">
-            <span><?= e(t('masthead.bulletin')) ?> &middot; <?= e(fmt_date(date('Y-m-d'), true)) ?></span>
-            <span class="masthead-right">
-                <span class="masthead-src"><?= e(t('masthead.sources')) ?></span>
-                <nav class="lang" aria-label="<?= e(t('lang.label')) ?>">
-                    <a href="<?= e(lang_switch_url('fr')) ?>" lang="fr" hreflang="fr"<?= $lang === 'fr' ? ' aria-current="true"' : '' ?>>FR</a>
-                    <a href="<?= e(lang_switch_url('en')) ?>" lang="en" hreflang="en"<?= $lang === 'en' ? ' aria-current="true"' : '' ?>>EN</a>
-                </nav>
-            </span>
-        </div>
-        <div class="wrap masthead-main">
+    <header class="topbar">
+        <div class="wrap topbar-inner">
             <a class="brand" href="/">
-                <svg class="brand-mark" viewBox="0 0 48 28" aria-hidden="true" focusable="false">
-                    <path d="M2 21c5.5 0 6.8-7.6 12.4-7.6 4.9 0 5 5.3 9.4 5.3 4.7 0 5.1-11.6 12.6-15.2 3.1-1.5 6.6-.9 9.6.5-3.6-.2-6.6 1.4-7.9 4.8-1.6 4.4-.6 12.2-7.6 13.5-4.6.9-6-4.4-10.6-4.4-4.8 0-6.3 3.1-17.9 3.1z" fill="currentColor"/>
-                    <path d="M2 26h44" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-                </svg>
+                <span class="brand-mark"><?= svg_icon('waves', 'icon') ?></span>
                 <span class="brand-text">
-                    <span class="brand-kicker">Surfrider</span>
                     <span class="brand-name">WaterWatch</span>
+                    <span class="brand-kicker">Surfrider</span>
                 </span>
             </a>
 
             <nav class="nav" aria-label="<?= e(t('nav.label')) ?>">
-                <?php foreach ($navItems as $href => $label): ?>
-                    <a href="<?= e($href) ?>"<?= $active === $href ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>
+                <?php foreach ($navItems as $item): ?>
+                    <?php if (!empty($item['mobileOnly'])) { continue; } ?>
+                    <a href="<?= e($item['href']) ?>" class="nav-link"<?= $current($item['href']) ?>><?= e($item['label']) ?><?= $badge($item) ?></a>
                 <?php endforeach; ?>
-                <a href="/log" class="btn btn--primary btn--small"<?= $active === '/log' ? ' aria-current="page"' : '' ?>><?= e(t('nav.log')) ?></a>
+                <a href="/log" class="btn btn--primary"<?= $current('/log') ?>><?= svg_icon('plus-circle', 'icon') ?><?= e(t('nav.log')) ?></a>
+            </nav>
+
+            <div class="topbar-actions">
+                <form method="POST" action="/lang" class="segmented" aria-label="<?= e(t('lang.label')) ?>">
+                    <input type="hidden" name="back" value="<?= e((string)($_SERVER['REQUEST_URI'] ?? '/')) ?>">
+                    <button type="submit" name="lang" value="fr" lang="fr" aria-pressed="<?= $lang === 'fr' ? 'true' : 'false' ?>" title="Français">FR</button>
+                    <button type="submit" name="lang" value="en" lang="en" aria-pressed="<?= $lang === 'en' ? 'true' : 'false' ?>" title="English">EN</button>
+                </form>
                 <?php if ($me !== null): ?>
                     <form method="POST" action="/logout" class="nav-form">
                         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
-                        <button type="submit" class="nav-link-btn"><?= e(t('nav.logout', ['name' => $me['username']])) ?></button>
+                        <button type="submit" class="icon-btn" title="<?= e(t('nav.logout', ['name' => $me['username']])) ?>">
+                            <?= svg_icon('log-out', 'icon') ?><span class="visually-hidden"><?= e(t('nav.logout', ['name' => $me['username']])) ?></span>
+                        </button>
                     </form>
                 <?php else: ?>
-                    <a href="/login"<?= $active === '/login' ? ' aria-current="page"' : '' ?>><?= e(t('nav.login')) ?></a>
+                    <a href="/login" class="btn btn--text topbar-login"<?= $current('/login') ?>><?= e(t('nav.login')) ?></a>
                 <?php endif; ?>
-            </nav>
+            </div>
         </div>
     </header>
 
@@ -67,8 +82,9 @@ if ($me !== null) {
         <?php $flash = consume_flash(); ?>
         <?php if ($flash !== null): ?>
             <div class="wrap">
-                <p class="notice notice--<?= $flash['type'] === 'error' ? 'error' : 'ok' ?>" role="status">
-                    <?= e($flash['message']) ?>
+                <p class="notice notice--<?= in_array($flash['type'], ['error', 'alert'], true) ? e($flash['type']) : 'ok' ?>" role="status">
+                    <?= svg_icon($flash['type'] === 'error' ? 'alert-triangle' : ($flash['type'] === 'alert' ? 'shield-check' : 'check-circle'), 'icon') ?>
+                    <span><?= e($flash['message']) ?></span>
                 </p>
             </div>
         <?php endif; ?>
@@ -79,7 +95,7 @@ if ($me !== null) {
     <footer class="colophon">
         <div class="wrap colophon-inner">
             <div>
-                <p class="colophon-title">Surfrider WaterWatch</p>
+                <p class="colophon-title"><?= svg_icon('waves', 'icon') ?> Surfrider WaterWatch</p>
                 <p><?= e(t('footer.p1')) ?></p>
                 <p class="colophon-small">
                     <?= e(t('footer.forecasts')) ?> <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0).
@@ -87,10 +103,19 @@ if ($me !== null) {
                 </p>
             </div>
             <ul class="colophon-links">
-                <li><a href="/export?format=csv"><?= e(t('footer.csv')) ?></a></li>
-                <li><a href="/export?format=json"><?= e(t('footer.json')) ?></a></li>
+                <li><a href="/export?format=csv"><?= svg_icon('download', 'icon') ?><?= e(t('footer.csv')) ?></a></li>
+                <li><a href="/export?format=json"><?= svg_icon('download', 'icon') ?><?= e(t('footer.json')) ?></a></li>
             </ul>
         </div>
     </footer>
+
+    <nav class="navbar" aria-label="<?= e(t('nav.label')) ?>">
+        <?php foreach ($navItems as $item): ?>
+            <a href="<?= e($item['href']) ?>" class="navbar-item"<?= $current($item['href']) ?>>
+                <span class="navbar-icon"><?= svg_icon($item['icon'], 'icon') ?><?= $badge($item) ?></span>
+                <span class="navbar-label"><?= e($item['label']) ?></span>
+            </a>
+        <?php endforeach; ?>
+    </nav>
 </body>
 </html>

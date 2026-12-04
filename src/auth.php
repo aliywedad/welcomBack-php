@@ -21,7 +21,7 @@ function current_user(): ?array
     if (!is_int($id)) {
         return null;
     }
-    $stmt = get_db()->prepare('SELECT id, username, created_at FROM users WHERE id = :id');
+    $stmt = get_db()->prepare('SELECT id, username, is_admin, created_at FROM users WHERE id = :id');
     $stmt->execute([':id' => $id]);
     $user = $stmt->fetch() ?: null;
     if ($user === null) {

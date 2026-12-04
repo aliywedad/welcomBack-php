@@ -5,6 +5,7 @@ WORKDIR /app
 COPY public/ ./public/
 COPY src/ ./src/
 COPY templates/ ./templates/
+COPY bin/ ./bin/
 
 # SQLite database + logs live in a persistent volume (survives restarts & redeploys)
 ENV SURFRIDER_DATA_DIR=/app/data

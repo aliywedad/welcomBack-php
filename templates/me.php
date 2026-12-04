@@ -95,7 +95,7 @@ $daysSinceLast = $stats['last_session_date'] !== null
         <p class="empty"><?= e(t('me.none')) ?> <a href="/log"><?= e(t('home.first')) ?></a>.</p>
     <?php else: ?>
         <div class="table-scroll" tabindex="0" role="region" aria-label="<?= e(t('me.history')) ?>">
-            <table class="data">
+            <table class="data data--cards">
                 <thead>
                     <tr>
                         <th scope="col"><?= e(t('col.date')) ?></th>
@@ -109,13 +109,13 @@ $daysSinceLast = $stats['last_session_date'] !== null
                     <?php foreach ($sessions as $s): ?>
                         <?php $pol = (string)$s['pollution_observed']; ?>
                         <tr>
-                            <td class="tnum nowrap"><?= e(fmt_date($s['session_date'])) ?></td>
-                            <td>
+                            <td data-label="<?= e(t('col.date')) ?>" class="tnum nowrap"><?= e(fmt_date($s['session_date'])) ?></td>
+                            <td data-label="<?= e(t('col.spot')) ?>" class="cell-wide">
                                 <a href="/spot?slug=<?= e(urlencode($s['spot_slug'])) ?>"><?= e($s['spot_name']) ?></a>
                                 <span class="sub block"><?= e($s['spot_city']) ?></span>
                             </td>
-                            <td class="tnum nowrap"><?= e($s['start_time']) ?>–<?= e($s['end_time']) ?> <span class="sub block"><?= e(format_duration_hhmm((int)$s['duration_minutes'])) ?></span></td>
-                            <td>
+                            <td data-label="<?= e(t('col.in_water')) ?>" class="tnum nowrap"><?= e($s['start_time']) ?>–<?= e($s['end_time']) ?> <span class="sub block"><?= e(format_duration_hhmm((int)$s['duration_minutes'])) ?></span></td>
+                            <td data-label="<?= e(t('col.observations')) ?>" class="cell-wide">
                                 <span class="tag <?= $pol === 'aucune' ? 'tag--ok' : 'tag--warn' ?>"><?= e($pol === 'aucune' ? t('tag.ok') : ($pollution[$pol] ?? $pol)) ?></span>
                                 <?php if ($s['health_symptoms'] !== 'aucun'): ?>
                                     <span class="symptom"><?= e($symptoms[$s['health_symptoms']] ?? $s['health_symptoms']) ?></span>
@@ -124,7 +124,7 @@ $daysSinceLast = $stats['last_session_date'] !== null
                                     <span class="note"><?= e($s['notes']) ?></span>
                                 <?php endif; ?>
                             </td>
-                            <td class="row-actions">
+                            <td data-label="<?= e(t('me.actions')) ?>" class="row-actions cell-wide">
                                 <a href="/log?repeat=<?= e((string)$s['id']) ?>"><?= e(t('me.repeat')) ?></a>
                                 <details class="confirm">
                                     <summary><?= e(t('me.delete')) ?></summary>
