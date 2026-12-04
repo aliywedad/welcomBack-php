@@ -2,7 +2,7 @@
 
 Application web citoyenne pour le **Sujet 3 — Surfrider (*Suivre l'activité des surfeurs et l'exposition à leur milieu*)**, réalisée **100 % en PHP from scratch** dans le cadre du défi **[Re-bienvenue au PHP](https://www.nuitdelinfo.com/defis/01a1d3ab-7a57-7cae-89f3-378b38dde48e)**.
 
-- **Site en ligne :** `https://À-COMPLÉTER` <!-- TODO : coller l'URL publique avant 08h01 -->
+- **Site en ligne :** https://waterwatch-ndi.alwaysdata.net (hébergement alwaysdata, PHP 8 natif + SQLite)
 - **Code source :** https://github.com/aliywedad/welcomBack-php
 
 ---
@@ -31,6 +31,12 @@ ls composer.json composer.lock vendor
 
 # 3. Langages présents dans le livrable : PHP + CSS uniquement
 find public src templates -type f | sed 's/.*\.//' | sort | uniq -c
+```
+
+Ou directement sur le site en ligne (doit afficher `0`) :
+
+```bash
+for p in / /dashboard /login; do curl -s https://waterwatch-ndi.alwaysdata.net$p; done | grep -ciE '<script|\son[a-z]+='
 ```
 
 Sur le site en ligne, il suffit aussi de **désactiver JavaScript dans le navigateur** : toutes les fonctionnalités (consultation, déclaration de session, filtres, exports) restent identiques. L'onglet *Réseau* des outils de développement ne montre aucun fichier `.js`.
